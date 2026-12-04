@@ -1,3 +1,4 @@
+
 <?php
 
 namespace Database\Seeders;
@@ -5,6 +6,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,11 +17,31 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // Create a test user
+        User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'name' => 'Test User',
+                'password' => bcrypt('Password123'),
+            ]
+        );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        // Insert default safety categories
+        $categories = [
+            'Harassment',
+            'Theft',
+            'Unsafe Area',
+            'Poor Lighting',
+            'Suspicious Activity',
+            'Road Safety',
+            'Other',
+        ];
+
+        foreach ($categories as $category) {
+            DB::table('safety_categories')->updateOrInsert(
+                ['name' => $category],
+                ['updated_at' => now(), 'created_at' => now()]
+            );
+        }
     }
 }
