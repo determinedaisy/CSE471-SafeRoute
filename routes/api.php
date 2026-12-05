@@ -1,0 +1,44 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\API\AuthController;
+use App\Http\Controllers\API\TrustedContactController;
+use App\Http\Controllers\API\AlertController;
+
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login']);
+
+Route::middleware('auth:sanctum')->group(function () {
+
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/user', function (Request $request) {
+        return response()->json($request->user());
+    });
+
+    // Trusted Contacts APIs
+    Route::post('/trusted-contacts', [TrustedContactController::class, 'store']);
+    Route::get('/trusted-contacts', [TrustedContactController::class, 'index']);
+    Route::get('/trusted-contacts/{id}', [TrustedContactController::class, 'show']);
+
+    // Alert Log & Analytics APIs
+    Route::get('/alerts/analytics', [AlertController::class, 'analytics']);
+    Route::get('/alerts/timeline', [AlertController::class, 'timeline']);
+    Route::get('/alerts/{id}', [AlertController::class, 'show']);
+    Route::get('/alerts', [AlertController::class, 'index']);
+
+
+// Trusted Contacts: update and delete
+Route::put('/trusted-contacts/{id}', [TrustedContactController::class, 'update']);
+Route::delete('/trusted-contacts/{id}', [TrustedContactController::class, 'destroy']);
+
+// SOS Preferences
+Route::put('/sos-preferences', [TrustedContactController::class, 'updatePreferences']);
+
+// Phone Verification
+Route::post('/trusted-contacts/{id}/send-code', [TrustedContactController::class, 'sendCode']);
+Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::class, 'verifyCode']);
+
+});
+

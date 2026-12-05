@@ -1,4 +1,3 @@
-
 <?php
 
 namespace Database\Seeders;
@@ -23,6 +22,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Test User',
                 'password' => bcrypt('Password123'),
+                'phone' => '01' . rand(3, 9) . rand(10000000, 99999999),
+
             ]
         );
 

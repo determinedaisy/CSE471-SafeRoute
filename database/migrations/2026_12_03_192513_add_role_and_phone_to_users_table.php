@@ -6,25 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-    $table->string('phone')->unique()->after('email');
-    $table->string('role')->default('commuter')->after('password');
-});
+        Schema::table('notifications', function (Blueprint $table) {
+            $table->timestamp('acknowledged_at')->nullable()->after('sent_at');
+        });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-    $table->dropUnique(['phone']);
-    $table->dropColumn(['phone', 'role']);
-});
+        Schema::table('notifications', function (Blueprint $table) {
+            $table->dropColumn('acknowledged_at');
+        });
     }
 };
