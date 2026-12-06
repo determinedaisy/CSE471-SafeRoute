@@ -1,0 +1,195 @@
+@extends('layouts.app')
+
+@section('title', 'Dashboard | SafeRoute')
+
+@push('styles')
+<style>
+    .dashboard-page {
+        max-width: 1200px;
+        margin: auto;
+    }
+
+    .dashboard-welcome {
+        background: linear-gradient(120deg, #087f83, #075e68);
+        color: white;
+        padding: 32px;
+        border-radius: 16px;
+        margin-bottom: 25px;
+    }
+
+    .dashboard-welcome h1 {
+        font-size: 26px;
+        margin: 0 0 10px;
+    }
+
+    .dashboard-welcome p {
+        color: #d9eeee;
+        font-size: 14px;
+        margin: 0;
+        line-height: 1.7;
+    }
+
+    .dashboard-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-bottom: 25px;
+    }
+
+    .dashboard-card {
+        background: white;
+        border: 1px solid #e7eeee;
+        border-radius: 13px;
+        padding: 22px;
+        box-shadow: 0 4px 15px rgba(32,63,68,.035);
+    }
+
+    .dashboard-card .icon {
+        width: 43px;
+        height: 43px;
+        border-radius: 12px;
+        background: #e5f4f3;
+        color: #087f83;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        margin-bottom: 15px;
+    }
+
+    .dashboard-card h3 {
+        color: #29464b;
+        font-size: 15px;
+        margin: 0 0 8px;
+    }
+
+    .dashboard-card p {
+        color: #849396;
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 0 0 15px;
+    }
+
+    .dashboard-link {
+        color: #087f83;
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .dashboard-link:hover {
+        text-decoration: underline;
+    }
+
+    .dashboard-info {
+        background: white;
+        border: 1px solid #e7eeee;
+        border-radius: 13px;
+        padding: 23px;
+    }
+
+    .dashboard-info h2 {
+        color: #29464b;
+        font-size: 17px;
+        margin: 0 0 17px;
+    }
+
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 13px 0;
+        border-bottom: 1px solid #edf1f1;
+        font-size: 13px;
+    }
+
+    .info-row:last-child {
+        border-bottom: none;
+    }
+
+    .info-row span:first-child {
+        color: #849396;
+    }
+
+    .info-row span:last-child {
+        color: #29464b;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    @media(max-width: 800px) {
+        .dashboard-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+@endpush
+
+@section('content')
+
+<div class="dashboard-page">
+
+    <div class="dashboard-welcome">
+        <h1>Welcome back, {{ Auth::user()->name }}!</h1>
+        <p>
+            Your journey, your safety.
+            Manage your SafeRoute account and emergency safety settings from here.
+        </p>
+    </div>
+
+    <div class="dashboard-grid">
+
+        {{-- Trusted Contacts --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9825;</div>
+            <h3>Trusted Contacts</h3>
+            <p>Manage the people who can be contacted during an emergency.</p>
+            <span class="dashboard-link">
+                Coming Soon
+            </span>
+        </div>
+
+        {{-- SOS Preferences --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9881;</div>
+            <h3>SOS Preferences</h3>
+            <p>Customize your emergency message and choose alert recipients.</p>
+            <span class="dashboard-link">
+                Coming Soon
+            </span>
+        </div>
+
+        {{-- Account Overview --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9834;</div>
+            <h3>Account Overview</h3>
+            <p>View your SafeRoute account information.</p>
+            <a href="#account-information" class="dashboard-link">
+                View Account &rarr;
+            </a>
+        </div>
+
+    </div>
+
+    <div class="dashboard-info" id="account-information">
+        <h2>Account Information</h2>
+
+        <div class="info-row">
+            <span>Name</span>
+            <span>{{ Auth::user()->name }}</span>
+        </div>
+
+        <div class="info-row">
+            <span>Email</span>
+            <span>{{ Auth::user()->email }}</span>
+        </div>
+
+        <div class="info-row">
+            <span>Account Type</span>
+            <span>{{ ucfirst(Auth::user()->role) }}</span>
+        </div>
+    </div>
+
+</div>
+
+@endsection

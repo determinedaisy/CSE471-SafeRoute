@@ -6,6 +6,10 @@ use App\Http\Controllers\Auth\LoginController;
 
 // Public homepage
 Route::get('/', function () {
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
     return view('home');
 })->name('home');
 
