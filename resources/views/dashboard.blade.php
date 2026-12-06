@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Dashboard | SafeRoute')
@@ -140,30 +139,33 @@
 
     <div class="dashboard-grid">
 
+        {{-- Trusted Contacts --}}
         <div class="dashboard-card">
-            <div class="icon">♡</div>
+            <div class="icon">&#9825;</div>
             <h3>Trusted Contacts</h3>
             <p>Manage the people who can be contacted during an emergency.</p>
-            <a href="{{ route('trusted-contacts.index') }}" class="dashboard-link">
-                Manage Contacts →
-            </a>
+            <span class="dashboard-link">
+                Coming Soon
+            </span>
         </div>
 
+        {{-- SOS Preferences --}}
         <div class="dashboard-card">
-            <div class="icon">⚙</div>
+            <div class="icon">&#9881;</div>
             <h3>SOS Preferences</h3>
             <p>Customize your emergency message and choose alert recipients.</p>
-            <a href="{{ route('sos-preferences.index') }}" class="dashboard-link">
-                Manage SOS Settings →
-            </a>
+            <span class="dashboard-link">
+                Coming Soon
+            </span>
         </div>
 
+        {{-- Account Overview --}}
         <div class="dashboard-card">
-            <div class="icon">♧</div>
+            <div class="icon">&#9834;</div>
             <h3>Account Overview</h3>
             <p>View your SafeRoute account information.</p>
             <a href="#account-information" class="dashboard-link">
-                View Account →
+                View Account &rarr;
             </a>
         </div>
 

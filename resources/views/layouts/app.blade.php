@@ -198,8 +198,6 @@
 
 <body class="sidebar-hidden">
 
-
-    <!-- TOP NAVIGATION -->
     <header class="topbar">
 
         <button
@@ -208,7 +206,7 @@
             id="menuToggle"
             aria-label="Toggle navigation"
             aria-expanded="false">
-            ☰
+            &#9776;
         </button>
 
         <a href="{{ route('home') }}" class="brand">
@@ -229,34 +227,26 @@
 
         <div class="app-container">
 
-            <!-- SIDEBAR -->
             <aside class="sidebar" id="sidebar">
 
                 <div class="sidebar-heading">
                     MAIN MENU
                 </div>
 
-                <a href="{{ route('home') }}"
-                   class="{{ request()->routeIs('home') ? 'active' : '' }}">
-                    <span class="nav-icon">⌂</span>
-                    Home
-                </a>
 
                 <a href="{{ route('dashboard') }}"
                    class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                    <span class="nav-icon">▦</span>
+                    <span class="nav-icon">&#9635;</span>
                     Dashboard
                 </a>
 
-                <a href="{{ route('trusted-contacts.index') }}"
-                   class="{{ request()->routeIs('trusted-contacts.*') ? 'active' : '' }}">
-                    <span class="nav-icon">♡</span>
+                <a href="#" onclick="return false;">
+                    <span class="nav-icon">&#9825;</span>
                     Trusted Contacts
                 </a>
 
-                <a href="{{ route('sos-preferences.index') }}"
-                   class="{{ request()->routeIs('sos-preferences.*') ? 'active' : '' }}">
-                    <span class="nav-icon">⚙</span>
+                <a href="#" onclick="return false;">
+                    <span class="nav-icon">&#9881;</span>
                     SOS Preferences
                 </a>
 
@@ -266,7 +256,7 @@
                         @csrf
 
                         <button type="submit" class="logout-button">
-                            <span class="nav-icon">↪</span>
+                            <span class="nav-icon">&#8617;</span>
                             Logout
                         </button>
                     </form>
@@ -277,7 +267,6 @@
 
             <div class="mobile-overlay" id="mobileOverlay"></div>
 
-            <!-- PAGE CONTENT -->
             <main class="main-content">
                 @yield('content')
             </main>
@@ -292,7 +281,6 @@
 
     @endauth
 
-    <!-- SIDEBAR SCRIPT -->
     <script>
         const menuToggle = document.getElementById('menuToggle');
         const mobileOverlay = document.getElementById('mobileOverlay');
@@ -300,7 +288,8 @@
         menuToggle.addEventListener('click', function () {
             document.body.classList.toggle('sidebar-hidden');
 
-            const isOpen = !document.body.classList.contains('sidebar-hidden');
+            const isOpen =
+                !document.body.classList.contains('sidebar-hidden');
 
             menuToggle.setAttribute('aria-expanded', isOpen);
         });
