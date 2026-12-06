@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 
 class TrustedContactController extends Controller
 {
-    // API 1: Add a trusted contact
+    // Add a trusted contact
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -19,21 +19,30 @@ class TrustedContactController extends Controller
             'phone' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'relationship' => ['nullable', 'string', 'max:255'],
-            'priority_order' => ['required', 'integer', 'min:1'],
-            'is_selected_for_sos' => ['required', 'boolean'],
+            'priority_order' => ['nullable', 'integer', 'min:1'],
+            'is_selected_for_sos' => ['nullable', 'boolean'],
         ]);
 
-        $contact = $request->user()
-            ->trustedContacts()
-            ->create($validated);
+        $user = $request->user();
+
+        $nextPriority = ($user->trustedContacts()->max('priority_order') ?? 0) + 1;
+
+        $contact = $user->trustedContacts()->create([
+            'name' => $validated['name'],
+            'phone' => $validated['phone'],
+            'email' => $validated['email'] ?? null,
+            'relationship' => $validated['relationship'] ?? null,
+            'priority_order' => $validated['priority_order'] ?? $nextPriority,
+            'is_selected_for_sos' => $validated['is_selected_for_sos'] ?? true,
+        ]);
 
         return response()->json([
-            'message' => 'Trusted contact added successfully',
+            'message' => 'Trusted contact added successfully.',
             'contact' => $contact,
         ], 201);
     }
 
-    // API 2: Retrieve all trusted contacts
+    // Get all trusted contacts
     public function index(Request $request)
     {
         $contacts = $request->user()
@@ -42,50 +51,36 @@ class TrustedContactController extends Controller
             ->get();
 
         return response()->json([
-            'message' => 'Trusted contacts retrieved successfully',
             'contacts' => $contacts,
-        ], 200);
+        ]);
     }
 
-    // API 3: Retrieve one trusted contact
+    // Get one trusted contact
     public function show(Request $request, $id)
     {
         $contact = $request->user()
             ->trustedContacts()
-            ->find($id);
-
-        if (!$contact) {
-            return response()->json([
-                'message' => 'Trusted contact not found',
-            ], 404);
-        }
+            ->findOrFail($id);
 
         return response()->json([
-            'message' => 'Trusted contact retrieved successfully',
             'contact' => $contact,
-        ], 200);
+        ]);
     }
 
-    // API 4: Update a trusted contact
+    // Update a trusted contact
     public function update(Request $request, $id)
     {
         $contact = $request->user()
             ->trustedContacts()
-            ->find($id);
-
-        if (!$contact) {
-            return response()->json([
-                'message' => 'Trusted contact not found',
-            ], 404);
-        }
+            ->findOrFail($id);
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => ['sometimes', 'required', 'string', 'max:255'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
-            'relationship' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'relationship' => ['nullable', 'string', 'max:255'],
             'priority_order' => ['sometimes', 'required', 'integer', 'min:1'],
-            'is_selected_for_sos' => ['sometimes', 'required', 'boolean'],
+            'is_selected_for_sos' => ['sometimes', 'boolean'],
         ]);
 
         if (
@@ -98,32 +93,26 @@ class TrustedContactController extends Controller
         $contact->update($validated);
 
         return response()->json([
-            'message' => 'Trusted contact updated successfully',
-            'contact' => $contact,
-        ], 200);
+            'message' => 'Trusted contact updated successfully.',
+            'contact' => $contact->fresh(),
+        ]);
     }
 
-    // API 5: Delete a trusted contact
+    // Delete a trusted contact
     public function destroy(Request $request, $id)
     {
         $contact = $request->user()
             ->trustedContacts()
-            ->find($id);
-
-        if (!$contact) {
-            return response()->json([
-                'message' => 'Trusted contact not found',
-            ], 404);
-        }
+            ->findOrFail($id);
 
         $contact->delete();
 
         return response()->json([
-            'message' => 'Trusted contact deleted successfully',
-        ], 200);
+            'message' => 'Trusted contact deleted successfully.',
+        ]);
     }
 
-    // API 6: Save SOS preferences
+    // Update SOS preferences
     public function updatePreferences(Request $request)
     {
         $validated = $request->validate([
@@ -136,58 +125,53 @@ class TrustedContactController extends Controller
         );
 
         return response()->json([
-            'message' => 'SOS preferences saved successfully',
+            'message' => 'SOS preferences updated successfully.',
             'preferences' => $preference,
-        ], 200);
+        ]);
     }
 
-    // API 7: Generate a phone verification code
+    // Generate a phone verification code
     public function sendCode(Request $request, $id)
     {
         $contact = $request->user()
             ->trustedContacts()
-            ->find($id);
+            ->findOrFail($id);
 
-        if (!$contact) {
-            return response()->json([
-                'message' => 'Trusted contact not found',
-            ], 404);
-        }
+        $code = (string) random_int(100000, 999999);
 
-        // Remove previous unverified codes
-        TrustedContactVerification::where('trusted_contact_id', $contact->id)
+        // Remove previous pending verification codes
+        $contact->verifications()
             ->whereNull('verified_at')
             ->delete();
 
-        // Generate a six-digit OTP
-        $code = (string) random_int(100000, 999999);
-
-        TrustedContactVerification::create([
-            'trusted_contact_id' => $contact->id,
+        $verification = $contact->verifications()->create([
             'otp_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes(10),
             'attempts' => 0,
         ]);
 
-        // Local testing only. This does not send an SMS.
-        Log::info('Trusted contact verification code generated', [
-            'trusted_contact_id' => $contact->id,
-            'code' => $code,
-        ]);
-
-        $response = [
-            'message' => 'Verification code generated. SMS delivery is not configured.',
-        ];
-
-        // Expose the code only in the local development environment
+        // Log the code for local development only
         if (app()->environment('local')) {
-            $response['verification_code'] = $code;
+            Log::info('Trusted contact verification code', [
+                'contact_id' => $contact->id,
+                'code' => $code,
+            ]);
         }
 
-        return response()->json($response, 200);
+        $response = [
+            'message' => 'Verification code generated. It expires in 10 minutes.',
+            'verification_id' => $verification->id,
+        ];
+
+        // Expose the code only in local development for testing
+        if (app()->environment('local')) {
+            $response['test_code'] = $code;
+        }
+
+        return response()->json($response);
     }
 
-    // API 8: Verify a trusted contact's phone number
+    // Verify a trusted contact's phone number
     public function verifyCode(Request $request, $id)
     {
         $request->validate([
@@ -196,37 +180,28 @@ class TrustedContactController extends Controller
 
         $contact = $request->user()
             ->trustedContacts()
-            ->find($id);
+            ->findOrFail($id);
 
-        if (!$contact) {
-            return response()->json([
-                'message' => 'Trusted contact not found',
-            ], 404);
-        }
-
-        $verification = TrustedContactVerification::where(
-            'trusted_contact_id',
-            $contact->id
-        )
+        $verification = $contact->verifications()
             ->whereNull('verified_at')
-            ->latest('id')
+            ->latest()
             ->first();
 
         if (!$verification) {
             return response()->json([
-                'message' => 'No pending verification code found',
-            ], 404);
+                'message' => 'No pending verification code found.',
+            ], 422);
         }
 
         if ($verification->expires_at->isPast()) {
             return response()->json([
-                'message' => 'Verification code has expired',
-            ], 410);
+                'message' => 'The verification code has expired. Request a new one.',
+            ], 422);
         }
 
         if ($verification->attempts >= 5) {
             return response()->json([
-                'message' => 'Maximum verification attempts exceeded',
+                'message' => 'Too many incorrect attempts. Request a new code.',
             ], 429);
         }
 
@@ -234,7 +209,7 @@ class TrustedContactController extends Controller
 
         if (!Hash::check($request->code, $verification->otp_hash)) {
             return response()->json([
-                'message' => 'Invalid verification code',
+                'message' => 'The verification code is incorrect.',
             ], 422);
         }
 
@@ -247,8 +222,9 @@ class TrustedContactController extends Controller
         ]);
 
         return response()->json([
-            'message' => 'Phone number verified successfully',
-            'contact' => $contact,
-        ], 200);
+            'message' => 'Phone number verified successfully.',
+            'contact' => $contact->fresh(),
+        ]);
     }
 }
+

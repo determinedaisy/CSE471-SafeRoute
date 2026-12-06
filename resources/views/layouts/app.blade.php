@@ -1,0 +1,319 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>@yield('title', 'SafeRoute')</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        html, body {
+            margin: 0;
+            min-height: 100%;
+        }
+
+        body {
+            background: #F5F8F9;
+            color: #344b50;
+        }
+
+        .topbar {
+            height: 70px;
+            background: white;
+            display: flex;
+            align-items: center;
+            padding: 0 25px;
+            gap: 20px;
+            border-bottom: 1px solid #e8eeee;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .menu-toggle {
+            border: none;
+            background: #e8f7f7;
+            color: #087f83;
+            font-size: 23px;
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .menu-toggle:hover {
+            background: #d5eeee;
+        }
+
+        .brand {
+            font-size: 23px;
+            font-weight: bold;
+            color: #087f83;
+            text-decoration: none;
+        }
+
+        .topbar-right {
+            margin-left: auto;
+            color: #657a7e;
+            font-size: 14px;
+        }
+
+        .app-container {
+            display: flex;
+            min-height: calc(100vh - 70px);
+        }
+
+        .sidebar {
+            width: 250px;
+            min-width: 250px;
+            background: white;
+            padding: 25px 15px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #e8eeee;
+            transition: margin-left 0.3s ease;
+        }
+
+        .sidebar-heading {
+            color: #9aabad;
+            font-size: 11px;
+            font-weight: bold;
+            letter-spacing: 1.2px;
+            padding: 5px 13px 15px;
+        }
+
+        .sidebar a {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 13px 15px;
+            margin-bottom: 7px;
+            border-radius: 8px;
+            color: #607579;
+            text-decoration: none;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+
+        .sidebar a:hover {
+            background: #eaf7f7;
+            color: #087f83;
+        }
+
+        .sidebar a.active {
+            background: #e1f4f4;
+            color: #087f83;
+            font-weight: bold;
+        }
+
+        .nav-icon {
+            width: 22px;
+            text-align: center;
+            font-size: 18px;
+        }
+
+        .sidebar-bottom {
+            margin-top: auto;
+            border-top: 1px solid #edf1f1;
+            padding-top: 15px;
+        }
+
+        .logout-button {
+            width: 100%;
+            border: none;
+            background: transparent;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 13px 15px;
+            color: #bd5555;
+            font-size: 14px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .logout-button:hover {
+            background: #fff0f0;
+        }
+
+        .main-content {
+            flex: 1;
+            min-width: 0;
+            padding: 35px;
+            background: #F5F8F9;
+        }
+
+        body.sidebar-hidden .sidebar {
+            margin-left: -250px;
+        }
+
+        .mobile-overlay {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .topbar {
+                padding: 0 15px;
+            }
+
+            .sidebar {
+                position: fixed;
+                top: 70px;
+                bottom: 0;
+                left: 0;
+                z-index: 200;
+                width: 250px;
+                transition: transform 0.3s ease;
+                box-shadow: 5px 0 20px rgba(0,0,0,0.08);
+            }
+
+            body.sidebar-hidden .sidebar {
+                margin-left: 0;
+                transform: translateX(-100%);
+            }
+
+            body:not(.sidebar-hidden) .mobile-overlay {
+                display: block;
+                position: fixed;
+                inset: 70px 0 0;
+                background: rgba(0,0,0,0.25);
+                z-index: 150;
+            }
+
+            .main-content {
+                padding: 22px 15px;
+            }
+        }
+    </style>
+
+    @stack('styles')
+</head>
+
+<body class="sidebar-hidden">
+
+
+    <!-- TOP NAVIGATION -->
+    <header class="topbar">
+
+        <button
+            type="button"
+            class="menu-toggle"
+            id="menuToggle"
+            aria-label="Toggle navigation"
+            aria-expanded="false">
+            ☰
+        </button>
+
+        <a href="{{ route('home') }}" class="brand">
+            SafeRoute
+        </a>
+
+        <div class="topbar-right">
+            @auth
+                {{ Auth::user()->name }}
+            @else
+                Your journey, your safety.
+            @endauth
+        </div>
+
+    </header>
+
+    @auth
+
+        <div class="app-container">
+
+            <!-- SIDEBAR -->
+            <aside class="sidebar" id="sidebar">
+
+                <div class="sidebar-heading">
+                    MAIN MENU
+                </div>
+
+                <a href="{{ route('home') }}"
+                   class="{{ request()->routeIs('home') ? 'active' : '' }}">
+                    <span class="nav-icon">⌂</span>
+                    Home
+                </a>
+
+                <a href="{{ route('dashboard') }}"
+                   class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
+                    <span class="nav-icon">▦</span>
+                    Dashboard
+                </a>
+
+                <a href="{{ route('trusted-contacts.index') }}"
+                   class="{{ request()->routeIs('trusted-contacts.*') ? 'active' : '' }}">
+                    <span class="nav-icon">♡</span>
+                    Trusted Contacts
+                </a>
+
+                <a href="{{ route('sos-preferences.index') }}"
+                   class="{{ request()->routeIs('sos-preferences.*') ? 'active' : '' }}">
+                    <span class="nav-icon">⚙</span>
+                    SOS Preferences
+                </a>
+
+                <div class="sidebar-bottom">
+
+                    <form action="{{ route('logout') }}" method="POST">
+                        @csrf
+
+                        <button type="submit" class="logout-button">
+                            <span class="nav-icon">↪</span>
+                            Logout
+                        </button>
+                    </form>
+
+                </div>
+
+            </aside>
+
+            <div class="mobile-overlay" id="mobileOverlay"></div>
+
+            <!-- PAGE CONTENT -->
+            <main class="main-content">
+                @yield('content')
+            </main>
+
+        </div>
+
+    @else
+
+        <main class="main-content">
+            @yield('content')
+        </main>
+
+    @endauth
+
+    <!-- SIDEBAR SCRIPT -->
+    <script>
+        const menuToggle = document.getElementById('menuToggle');
+        const mobileOverlay = document.getElementById('mobileOverlay');
+
+        menuToggle.addEventListener('click', function () {
+            document.body.classList.toggle('sidebar-hidden');
+
+            const isOpen = !document.body.classList.contains('sidebar-hidden');
+
+            menuToggle.setAttribute('aria-expanded', isOpen);
+        });
+
+        if (mobileOverlay) {
+            mobileOverlay.addEventListener('click', function () {
+                document.body.classList.add('sidebar-hidden');
+                menuToggle.setAttribute('aria-expanded', 'false');
+            });
+        }
+    </script>
+
+    @stack('scripts')
+
+</body>
+</html>

@@ -35,4 +35,8 @@ class User extends Authenticatable
 {
     return $this->hasMany(TrustedContact::class);
 }
+public function sosPreference(): \Illuminate\Database\Eloquent\Relations\HasOne
+{
+    return $this->hasOne(SosPreference::class);
+}
 }

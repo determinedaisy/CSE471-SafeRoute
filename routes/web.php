@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\TrustedContactWebController;
 
 // Public homepage
 Route::get('/', function () {
@@ -29,10 +30,38 @@ Route::middleware('guest')->group(function () {
 // Authenticated routes
 Route::middleware('auth')->group(function () {
 
+    // Dashboard
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
 
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');
+
+    // Trusted Contacts
+    Route::get('/trusted-contacts', [TrustedContactWebController::class, 'index'])
+        ->name('trusted-contacts.index');
+
+    Route::post('/trusted-contacts', [TrustedContactWebController::class, 'store'])
+        ->name('trusted-contacts.store');
+
+    Route::put('/trusted-contacts/{id}', [TrustedContactWebController::class, 'update'])
+        ->name('trusted-contacts.update');
+
+    Route::delete('/trusted-contacts/{id}', [TrustedContactWebController::class, 'destroy'])
+        ->name('trusted-contacts.destroy');
+    
+        // Trusted Contact Phone Verification
+    Route::post('/trusted-contacts/{id}/send-code', [TrustedContactWebController::class, 'sendCode'])
+        ->name('trusted-contacts.send-code');
+
+    Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactWebController::class, 'verifyCode'])
+        ->name('trusted-contacts.verify-code');
+
+    // SOS Preferences
+    Route::get('/sos-preferences', [TrustedContactWebController::class, 'sosPreferences'])
+        ->name('sos-preferences.index');
+
+    Route::put('/sos-preferences', [TrustedContactWebController::class, 'updatePreferences'])
+        ->name('sos-preferences.update');
 });
