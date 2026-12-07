@@ -43,5 +43,8 @@ return [
     'project_id' => env('FIREBASE_PROJECT_ID'),
     'api_key' => env('VITE_FIREBASE_API_KEY'),
 ],
-
+'google_maps' => [
+    'key' => env('GOOGLE_MAPS_API_KEY'),
+    'browser_key' => env('GOOGLE_MAPS_BROWSER_KEY'),
+],
 ];

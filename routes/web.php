@@ -1,13 +1,14 @@
 <?php
-
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Auth;
+
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\TrustedContactWebController;
 
 // Public homepage
 Route::get('/', function () {
-    if (auth()->check()) {
+    if (Auth::check()) {
         return redirect()->route('dashboard');
     }
 
@@ -72,4 +73,8 @@ Route::middleware('auth')->group(function () {
 
     Route::put('/sos-preferences', [TrustedContactWebController::class, 'updatePreferences'])
         ->name('sos-preferences.update');
+
+      Route::get('/trip-planner', function () {
+    return view('trips.index');
+})->name('trips.index');  
 });

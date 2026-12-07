@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\TrustedContactController;
 use App\Http\Controllers\API\AlertController;
+use App\Http\Controllers\API\TripController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -40,5 +41,12 @@ Route::put('/sos-preferences', [TrustedContactController::class, 'updatePreferen
 Route::post('/trusted-contacts/{id}/send-code', [TrustedContactController::class, 'sendCode']);
 Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::class, 'verifyCode']);
 
+
+    // Trip Creation & Route Planning APIs
+    Route::post('/routes/save', [TripController::class, 'saveRoute']);
+    Route::get('/routes/saved', [TripController::class, 'getSavedRoutes']);
+    Route::post('/routes/search', [TripController::class, 'findRoutes']);
+    Route::post('/trips/start', [TripController::class, 'startTrip']);
+    Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
 });
 

@@ -255,7 +255,12 @@
                     <span class="nav-icon">&#9881;</span>
                     SOS Preferences
                 </a>
-
+                {{-- Trip Planner --}}
+                <a href="{{ route('trips.index') }}"
+                class="{{ request()->routeIs('trips.*') ? 'active' : '' }}">
+    <span class="nav-icon">&#9992;</span>
+    Trip Planner
+</a>
                 <div class="sidebar-bottom">
 
                     <form action="{{ route('logout') }}" method="POST">
