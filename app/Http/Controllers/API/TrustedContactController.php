@@ -4,7 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\SosPreference;
-use App\Models\TrustedContactVerification;
+use App\Services\FirebaseTokenService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -130,92 +130,33 @@ class TrustedContactController extends Controller
         ]);
     }
 
-    // Generate a phone verification code
-    public function sendCode(Request $request, $id)
-    {
-        $contact = $request->user()
-            ->trustedContacts()
-            ->findOrFail($id);
-
-        $code = (string) random_int(100000, 999999);
-
-        // Remove previous pending verification codes
-        $contact->verifications()
-            ->whereNull('verified_at')
-            ->delete();
-
-        $verification = $contact->verifications()->create([
-            'otp_hash' => Hash::make($code),
-            'expires_at' => now()->addMinutes(10),
-            'attempts' => 0,
-        ]);
-
-        // Log the code for local development only
-        if (app()->environment('local')) {
-            Log::info('Trusted contact verification code', [
-                'contact_id' => $contact->id,
-                'code' => $code,
-            ]);
-        }
-
-        $response = [
-            'message' => 'Verification code generated. It expires in 10 minutes.',
-            'verification_id' => $verification->id,
-        ];
-
-        // Expose the code only in local development for testing
-        if (app()->environment('local')) {
-            $response['test_code'] = $code;
-        }
-
-        return response()->json($response);
-    }
-
-    // Verify a trusted contact's phone number
-    public function verifyCode(Request $request, $id)
-    {
+    // Firebase phone verification
+    public function verifyCode(
+        Request $request,
+        $id,
+        FirebaseTokenService $firebase
+    ) {
         $request->validate([
-            'code' => ['required', 'digits:6'],
+            'id_token' => ['required', 'string'],
         ]);
 
         $contact = $request->user()
             ->trustedContacts()
             ->findOrFail($id);
 
-        $verification = $contact->verifications()
-            ->whereNull('verified_at')
-            ->latest()
-            ->first();
+        $claims = $firebase->verify($request->id_token);
 
-        if (!$verification) {
+        if (!$claims) {
             return response()->json([
-                'message' => 'No pending verification code found.',
+                'message' => 'Firebase phone verification failed.',
             ], 422);
         }
 
-        if ($verification->expires_at->isPast()) {
+        if ($claims['phone_number'] !== $contact->phone) {
             return response()->json([
-                'message' => 'The verification code has expired. Request a new one.',
+                'message' => 'Verified phone number does not match this contact.',
             ], 422);
         }
-
-        if ($verification->attempts >= 5) {
-            return response()->json([
-                'message' => 'Too many incorrect attempts. Request a new code.',
-            ], 429);
-        }
-
-        $verification->increment('attempts');
-
-        if (!Hash::check($request->code, $verification->otp_hash)) {
-            return response()->json([
-                'message' => 'The verification code is incorrect.',
-            ], 422);
-        }
-
-        $verification->update([
-            'verified_at' => now(),
-        ]);
 
         $contact->update([
             'phone_verified_at' => now(),
@@ -227,4 +168,3 @@ class TrustedContactController extends Controller
         ]);
     }
 }
-

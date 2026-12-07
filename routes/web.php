@@ -16,7 +16,6 @@ Route::get('/', function () {
 
 // Guest routes
 Route::middleware('guest')->group(function () {
-
     Route::get('/register', function () {
         return view('auth.register');
     })->name('register');
@@ -34,7 +33,6 @@ Route::middleware('guest')->group(function () {
 // Authenticated routes
 Route::middleware('auth')->group(function () {
 
-    // Dashboard
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
@@ -54,12 +52,18 @@ Route::middleware('auth')->group(function () {
 
     Route::delete('/trusted-contacts/{id}', [TrustedContactWebController::class, 'destroy'])
         ->name('trusted-contacts.destroy');
-    
-        // Trusted Contact Phone Verification
-    Route::post('/trusted-contacts/{id}/send-code', [TrustedContactWebController::class, 'sendCode'])
+
+    // Development OTP verification
+    Route::post(
+        '/trusted-contacts/{id}/send-code',
+        [TrustedContactWebController::class, 'sendCode']
+    )->middleware('throttle:5,1')
         ->name('trusted-contacts.send-code');
 
-    Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactWebController::class, 'verifyCode'])
+    Route::post(
+        '/trusted-contacts/{id}/verify-code',
+        [TrustedContactWebController::class, 'verifyCode']
+    )->middleware('throttle:10,1')
         ->name('trusted-contacts.verify-code');
 
     // SOS Preferences

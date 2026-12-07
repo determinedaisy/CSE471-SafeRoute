@@ -24,7 +24,7 @@
         font-weight: 700;
         margin: 0 0 7px;
         color: #203f44;
-        letter-spacing: -0.7px;
+        letter-spacing: -.7px;
     }
 
     .tc-header p {
@@ -102,7 +102,7 @@
 
     .tc-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr);
+        grid-template-columns: minmax(0, 1.45fr) minmax(300px, .85fr);
         gap: 22px;
         align-items: start;
     }
@@ -113,7 +113,7 @@
         border-radius: 15px;
         padding: 23px;
         margin-bottom: 21px;
-        box-shadow: 0 4px 15px rgba(32, 63, 68, 0.035);
+        box-shadow: 0 4px 15px rgba(32,63,68,.035);
     }
 
     .tc-card-heading {
@@ -164,7 +164,7 @@
 
     .tc-contact:hover {
         border-color: #b9ddda;
-        box-shadow: 0 4px 13px rgba(8, 127, 131, .05);
+        box-shadow: 0 4px 13px rgba(8,127,131,.05);
     }
 
     .tc-contact-top {
@@ -319,10 +319,9 @@
         outline: none;
     }
 
-    .tc-form-group input:focus,
-    .tc-form-group textarea:focus {
+    .tc-form-group input:focus {
         border-color: #087f83;
-        box-shadow: 0 0 0 3px rgba(8, 127, 131, .08);
+        box-shadow: 0 0 0 3px rgba(8,127,131,.08);
     }
 
     .tc-form-grid {
@@ -342,6 +341,60 @@
 
     .tc-checkbox input {
         accent-color: #087f83;
+    }
+
+    .tc-otp-box {
+        margin-top: 15px;
+        padding: 16px;
+        background: #f5f9f9;
+        border: 1px solid #e4eeee;
+        border-radius: 10px;
+    }
+
+    .tc-otp-box h4 {
+        font-size: 14px;
+        font-weight: 700;
+        color: #087f83;
+        margin: 0 0 7px;
+    }
+
+    .tc-otp-box p {
+        font-size: 11px;
+        color: #819295;
+        line-height: 1.6;
+        margin: 0 0 12px;
+    }
+
+    .tc-otp-input {
+        width: 165px;
+        max-width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #dfe8e8;
+        border-radius: 7px;
+        font-size: 13px;
+        letter-spacing: 3px;
+        margin-right: 7px;
+    }
+
+    .tc-otp-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        align-items: center;
+    }
+
+    .tc-otp-note {
+        display: block;
+        margin-top: 13px;
+        color: #819295;
+        font-size: 11px;
+        line-height: 1.7;
+    }
+
+    .tc-otp-timer {
+        margin-top: 10px;
+        font-size: 11px;
+        color: #946c24;
     }
 
     .tc-empty {
@@ -412,7 +465,10 @@
 @section('content')
 
 @php
-    $selectedCount = $contacts->where('is_selected_for_sos', true)->count();
+    $selectedCount = $contacts->filter(
+        fn ($contact) => $contact->is_selected_for_sos && $contact->phone_verified_at
+    )->count();
+
     $verifiedCount = $contacts->whereNotNull('phone_verified_at')->count();
 @endphp
 
@@ -423,7 +479,6 @@
             <h1>Trusted Contacts</h1>
             <p>Your emergency network, organized in one place.</p>
         </div>
-
         <div class="tc-header-icon">♡</div>
     </div>
 
@@ -476,10 +531,9 @@
 
     <div class="tc-layout">
 
-        {{-- LEFT COLUMN: CONTACTS --}}
+        {{-- LEFT COLUMN: CONTACT LIST --}}
 
         <div>
-
             <div class="tc-card">
 
                 <div class="tc-card-heading">
@@ -526,7 +580,7 @@
                                                 Priority {{ $contact->priority_order }}
                                             </span>
 
-                                            @if($contact->is_selected_for_sos)
+                                            @if($contact->is_selected_for_sos && $contact->phone_verified_at)
                                                 <span class="tc-badge active">
                                                     SOS recipient
                                                 </span>
@@ -538,7 +592,7 @@
 
                                             @if($contact->phone_verified_at)
                                                 <span class="tc-badge verified">
-                                                    ✓ Verified
+                                                    ✓ Development verified
                                                 </span>
                                             @else
                                                 <span class="tc-badge">
@@ -549,20 +603,24 @@
                                         </div>
 
                                     </div>
-
                                 </div>
+
+                                {{-- CONTACT ACTIONS --}}
 
                                 <div class="tc-contact-actions">
 
-                                    <button type="button"
+                                    <button
+                                        type="button"
                                         class="tc-btn tc-btn-edit"
                                         onclick="toggleContactEdit({{ $contact->id }})">
                                         Edit contact
                                     </button>
 
-                                    <form action="{{ route('trusted-contacts.destroy', $contact->id) }}"
-                                          method="POST"
-                                          onsubmit="return confirm('Remove this trusted contact?')">
+                                    <form
+                                        action="{{ route('trusted-contacts.destroy', $contact->id) }}"
+                                        method="POST"
+                                        onsubmit="return confirm('Remove this trusted contact?')">
+
                                         @csrf
                                         @method('DELETE')
 
@@ -573,10 +631,14 @@
 
                                 </div>
 
+                                {{-- EDIT CONTACT PANEL --}}
+
                                 <div class="tc-edit-panel" id="edit-{{ $contact->id }}">
 
-                                    <form action="{{ route('trusted-contacts.update', $contact->id) }}"
-                                          method="POST">
+                                    <form
+                                        action="{{ route('trusted-contacts.update', $contact->id) }}"
+                                        method="POST">
+
                                         @csrf
                                         @method('PUT')
 
@@ -584,43 +646,66 @@
 
                                             <div class="tc-form-group">
                                                 <label>Full name</label>
-                                                <input type="text" name="name"
-                                                    value="{{ $contact->name }}" required>
+                                                <input
+                                                    type="text"
+                                                    name="name"
+                                                    value="{{ $contact->name }}"
+                                                    required>
                                             </div>
 
                                             <div class="tc-form-group">
                                                 <label>Phone number</label>
-                                                <input type="text" name="phone"
-                                                    value="{{ $contact->phone }}" required>
+                                                <input
+                                                    type="text"
+                                                    name="phone"
+                                                    value="{{ $contact->phone }}"
+                                                    required>
                                             </div>
 
                                             <div class="tc-form-group">
                                                 <label>Email address</label>
-                                                <input type="email" name="email"
+                                                <input
+                                                    type="email"
+                                                    name="email"
                                                     value="{{ $contact->email }}">
                                             </div>
 
                                             <div class="tc-form-group">
                                                 <label>Relationship</label>
-                                                <input type="text" name="relationship"
+                                                <input
+                                                    type="text"
+                                                    name="relationship"
                                                     value="{{ $contact->relationship }}">
                                             </div>
 
                                             <div class="tc-form-group">
                                                 <label>Priority order</label>
-                                                <input type="number" name="priority_order"
-                                                    min="1" value="{{ $contact->priority_order }}" required>
+                                                <input
+                                                    type="number"
+                                                    name="priority_order"
+                                                    min="1"
+                                                    value="{{ $contact->priority_order }}"
+                                                    required>
                                             </div>
 
                                         </div>
 
                                         <label class="tc-checkbox">
-                                            <input type="checkbox"
+                                            <input
+                                                type="checkbox"
                                                 name="is_selected_for_sos"
                                                 value="1"
-                                                {{ $contact->is_selected_for_sos ? 'checked' : '' }}>
+                                                {{ $contact->is_selected_for_sos && $contact->phone_verified_at ? 'checked' : '' }}
+                                                {{ !$contact->phone_verified_at ? 'disabled' : '' }}>
+
                                             Include this person in SOS alerts
                                         </label>
+
+                                        @if(!$contact->phone_verified_at)
+                                            <small style="display:block;color:#946c24;margin-bottom:12px;">
+                                                Verify this phone number before selecting this contact for SOS.
+                                            </small>
+                                        @endif
 
                                         <button type="submit" class="tc-btn tc-btn-primary">
                                             Save changes
@@ -629,6 +714,95 @@
                                     </form>
 
                                 </div>
+
+                                {{-- PHONE VERIFICATION --}}
+
+                                @if(!$contact->phone_verified_at)
+
+                                    <div class="tc-otp-box">
+
+                                        <h4>Verify Phone Number</h4>
+
+                                        <p>
+                                            Verify this contact's phone number before including
+                                            them in your emergency recipient list.
+                                        </p>
+
+                                        {{-- GENERATE OTP FORM --}}
+
+                                        <form
+                                            action="{{ route('trusted-contacts.send-code', $contact->id) }}"
+                                            method="POST"
+                                            style="margin-bottom:13px;">
+
+                                            @csrf
+
+                                            <button type="submit" class="tc-btn tc-btn-primary">
+                                                Generate test OTP
+                                            </button>
+
+                                        </form>
+
+                                        {{-- VERIFY OTP FORM --}}
+
+                                        <form
+                                            action="{{ route('trusted-contacts.verify-code', $contact->id) }}"
+                                            method="POST">
+
+                                            @csrf
+
+                                            <div class="tc-otp-row">
+
+                                                <input
+                                                    type="text"
+                                                    name="otp"
+                                                    class="tc-otp-input"
+                                                    maxlength="6"
+                                                    minlength="6"
+                                                    pattern="[0-9]{6}"
+                                                    inputmode="numeric"
+                                                    autocomplete="one-time-code"
+                                                    placeholder="6-digit code"
+                                                    required>
+
+                                                <button type="submit" class="tc-btn tc-btn-primary">
+                                                    Verify test code
+                                                </button>
+
+                                            </div>
+
+                                        </form>
+
+                                        {{-- OTP EXPIRY COUNTDOWN --}}
+
+                                        @if(
+                                            $contact->latestVerification &&
+                                            !$contact->latestVerification->verified_at &&
+                                            $contact->latestVerification->expires_at->isFuture()
+                                        )
+                                            <div
+                                                class="tc-otp-timer"
+                                                data-expiry="{{ $contact->latestVerification->expires_at->timestamp }}">
+
+                                                Code expires in:
+                                                <strong class="otp-countdown">--:--</strong>
+
+                                            </div>
+                                        @endif
+
+                                        {{-- DEVELOPMENT NOTICE --}}
+
+                                        <small class="tc-otp-note">
+                                            <strong>Development testing only:</strong>
+                                            The OTP is recorded in
+                                            storage/logs/laravel.log, not sent by SMS.
+                                            Successful entry simulates verification and does
+                                            not prove that the contact owns this phone number.
+                                        </small>
+
+                                    </div>
+
+                                @endif
 
                             </div>
 
@@ -641,18 +815,19 @@
                     <div class="tc-empty">
                         <div class="tc-empty-icon">♡</div>
                         <strong>No trusted contacts yet</strong>
-                        Add your first contact using the form on this page.
+                        <p>Add your first contact using the form on this page.</p>
                     </div>
 
                 @endif
 
             </div>
-
         </div>
 
-        {{-- RIGHT COLUMN: ADD CONTACT + SOS LINK --}}
+        {{-- RIGHT COLUMN: ADD CONTACT AND SOS SETTINGS --}}
 
         <div>
+
+            {{-- ADD CONTACT CARD --}}
 
             <div class="tc-card">
 
@@ -664,73 +839,104 @@
                     <div class="tc-heading-icon">＋</div>
                 </div>
 
-                <form action="{{ route('trusted-contacts.store') }}" method="POST">
+                <form
+                    action="{{ route('trusted-contacts.store') }}"
+                    method="POST">
+
                     @csrf
 
                     <div class="tc-form-group">
                         <label>Full name *</label>
-                        <input type="text" name="name"
+                        <input
+                            type="text"
+                            name="name"
                             value="{{ old('name') }}"
-                            placeholder="e.g. Rahim Ahmed" required>
+                            placeholder="e.g. Rahim Ahmed"
+                            required>
                     </div>
 
                     <div class="tc-form-group">
                         <label>Phone number *</label>
-                        <input type="text" name="phone"
+                        <input
+                            type="text"
+                            name="phone"
                             value="{{ old('phone') }}"
-                            placeholder="Enter phone number" required>
+                            placeholder="e.g. 01712345678"
+                            required>
                     </div>
 
                     <div class="tc-form-group">
                         <label>Email address</label>
-                        <input type="email" name="email"
+                        <input
+                            type="email"
+                            name="email"
                             value="{{ old('email') }}"
                             placeholder="Enter email address">
                     </div>
 
                     <div class="tc-form-group">
                         <label>Relationship</label>
-                        <input type="text" name="relationship"
+                        <input
+                            type="text"
+                            name="relationship"
                             value="{{ old('relationship') }}"
                             placeholder="Family, friend, etc.">
                     </div>
 
-                    <label class="tc-checkbox">
-                        <input type="checkbox" name="is_selected_for_sos"
-                            value="1" checked>
-                        Include in SOS alerts
-                    </label>
+                    <p style="font-size:11px;color:#819295;line-height:1.7;margin:12px 0;">
+                        After adding this contact, verify their phone number
+                        before selecting them as an SOS recipient.
+                    </p>
 
-                    <button type="submit" class="tc-btn tc-btn-primary"
+                    <button
+                        type="submit"
+                        class="tc-btn tc-btn-primary"
                         style="width:100%;margin-top:10px;">
+
                         + Add trusted contact
+
                     </button>
 
                 </form>
 
             </div>
 
-            {{-- SEPARATE SOS PREFERENCES PAGE LINK --}}
+            {{-- SOS PREFERENCES LINK --}}
 
             <div class="tc-card">
 
                 <div class="tc-card-heading">
                     <div>
                         <h2>Emergency Alert Settings</h2>
-                        <p>Customize your SOS message and choose alert recipients.</p>
+                        <p>Customize your SOS message and recipients.</p>
                     </div>
 
                     <div class="tc-heading-icon">⚙</div>
                 </div>
 
-                <div style="background:#f0f8f7;border:1px solid #dcefed;padding:13px;border-radius:9px;color:#557477;font-size:12px;line-height:1.7;margin-bottom:17px;">
-                    Manage your emergency message and select which trusted contacts should receive your SOS alerts.
+                <div style="
+                    background:#f0f8f7;
+                    border:1px solid #dcefed;
+                    padding:13px;
+                    border-radius:9px;
+                    color:#557477;
+                    font-size:12px;
+                    line-height:1.7;
+                    margin-bottom:17px;">
+
+                    Manage your emergency message and select which
+                    verified trusted contacts should receive your
+                    SOS alerts.
+
                 </div>
 
-                <a href="{{ route('sos-preferences.index') }}"
-                   class="tc-btn tc-btn-primary"
-                   style="width:100%;">
+                <a
+                    href="{{ route('sos-preferences.index') }}"
+                    class="tc-btn tc-btn-primary"
+                    style="width:100%;">
+
                     Manage SOS Preferences →
+
                 </a>
 
             </div>
@@ -741,6 +947,8 @@
 
 </div>
 
+{{-- PAGE JAVASCRIPT --}}
+
 <script>
     function toggleContactEdit(id) {
         const panel = document.getElementById('edit-' + id);
@@ -749,6 +957,43 @@
             panel.classList.toggle('open');
         }
     }
+
+    // OTP expiry countdown
+    document.querySelectorAll('.tc-otp-timer').forEach(function (timer) {
+
+        const expiry = parseInt(timer.dataset.expiry, 10);
+        const display = timer.querySelector('.otp-countdown');
+
+        function updateCountdown() {
+
+            const now = Math.floor(Date.now() / 1000);
+            const remaining = expiry - now;
+
+            if (remaining <= 0) {
+                display.textContent = 'Expired';
+                return;
+            }
+
+            const minutes = Math.floor(remaining / 60);
+            const seconds = remaining % 60;
+
+            display.textContent =
+                String(minutes).padStart(2, '0') +
+                ':' +
+                String(seconds).padStart(2, '0');
+        }
+
+        updateCountdown();
+
+        const interval = setInterval(function () {
+            updateCountdown();
+
+            if (expiry <= Math.floor(Date.now() / 1000)) {
+                clearInterval(interval);
+            }
+        }, 1000);
+
+    });
 </script>
 
 @endsection

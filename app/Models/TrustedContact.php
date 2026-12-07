@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id',
@@ -37,4 +38,8 @@ class TrustedContact extends Model
     {
         return $this->hasMany(TrustedContactVerification::class);
     }
+    public function latestVerification(): HasOne
+{
+    return $this->hasOne(TrustedContactVerification::class)->latestOfMany();
+}
 }

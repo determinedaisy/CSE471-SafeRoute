@@ -7,6 +7,8 @@
 
     <title>@yield('title', 'SafeRoute')</title>
 
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+
     <style>
         * {
             box-sizing: border-box;
@@ -233,19 +235,23 @@
                     MAIN MENU
                 </div>
 
-
+                {{-- Dashboard --}}
                 <a href="{{ route('dashboard') }}"
                    class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
                     <span class="nav-icon">&#9635;</span>
                     Dashboard
                 </a>
 
-                <a href="#" onclick="return false;">
+                {{-- Trusted Contacts --}}
+                <a href="{{ route('trusted-contacts.index') }}"
+                   class="{{ request()->routeIs('trusted-contacts.*') ? 'active' : '' }}">
                     <span class="nav-icon">&#9825;</span>
                     Trusted Contacts
                 </a>
 
-                <a href="#" onclick="return false;">
+                {{-- SOS Preferences --}}
+                <a href="{{ route('sos-preferences.index') }}"
+                   class="{{ request()->routeIs('sos-preferences.*') ? 'active' : '' }}">
                     <span class="nav-icon">&#9881;</span>
                     SOS Preferences
                 </a>
@@ -285,16 +291,18 @@
         const menuToggle = document.getElementById('menuToggle');
         const mobileOverlay = document.getElementById('mobileOverlay');
 
-        menuToggle.addEventListener('click', function () {
-            document.body.classList.toggle('sidebar-hidden');
+        if (menuToggle) {
+            menuToggle.addEventListener('click', function () {
+                document.body.classList.toggle('sidebar-hidden');
 
-            const isOpen =
-                !document.body.classList.contains('sidebar-hidden');
+                const isOpen =
+                    !document.body.classList.contains('sidebar-hidden');
 
-            menuToggle.setAttribute('aria-expanded', isOpen);
-        });
+                menuToggle.setAttribute('aria-expanded', isOpen);
+            });
+        }
 
-        if (mobileOverlay) {
+        if (mobileOverlay && menuToggle) {
             mobileOverlay.addEventListener('click', function () {
                 document.body.classList.add('sidebar-hidden');
                 menuToggle.setAttribute('aria-expanded', 'false');
