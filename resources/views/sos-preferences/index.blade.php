@@ -1,0 +1,868 @@
+
+
+@extends('layouts.app')
+
+@section('title', 'SOS Preferences | SafeRoute')
+
+@php
+    $suggestedMessage = 'I need help. I am in an emergency. Please contact me and check on me as soon as possible.';
+
+    $sosMessage = old(
+        'preset_message',
+        $preference?->preset_message ?? $suggestedMessage
+    );
+
+    $selectedIds = old(
+        'selected_contact_ids',
+        $contacts->where('is_selected_for_sos', true)->pluck('id')->all()
+    );
+
+    $selectedIds = array_map('strval', (array) $selectedIds);
+@endphp
+
+@push('styles')
+<style>
+    .sos-page {
+        max-width: 950px;
+        margin: 0 auto;
+        color: #29464b;
+    }
+
+    .sos-card {
+        background: white;
+        border: 1px solid #e8eeee;
+        border-radius: 15px;
+        padding: 25px;
+        margin-bottom: 22px;
+        box-shadow: 0 4px 15px rgba(32,63,68,.04);
+    }
+
+    .sos-page h1 {
+        color: #203f44;
+        font-size: 27px;
+        margin: 0 0 8px;
+    }
+
+    .sos-page h2 {
+        color: #29464b;
+        font-size: 18px;
+        margin: 0 0 8px;
+    }
+
+    .sos-description {
+        color: #819295;
+        font-size: 13px;
+        margin-bottom: 20px;
+        line-height: 1.7;
+    }
+
+    .sos-back {
+        display: inline-block;
+        margin-bottom: 22px;
+        color: #087f83;
+        text-decoration: none;
+        font-weight: 600;
+    }
+
+    .sos-suggestion {
+        background: #f0f8f7;
+        border: 1px solid #dcefed;
+        border-radius: 12px;
+        padding: 15px;
+        margin-bottom: 17px;
+    }
+
+    .sos-suggestion-label {
+        color: #087f83;
+        font-size: 11px;
+        font-weight: 700;
+        margin-bottom: 9px;
+        display: block;
+    }
+
+    .sos-suggestion-bubble {
+        background: white;
+        border: 1px solid #e2eeee;
+        border-radius: 12px 12px 12px 3px;
+        padding: 13px;
+        color: #526d70;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .sos-use-suggestion {
+        margin-top: 11px;
+        background: white;
+        border: 1px solid #b9ddda;
+        color: #087f83;
+        border-radius: 7px;
+        padding: 8px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .sos-use-suggestion:hover {
+        background: #e8f5f4;
+    }
+
+    .sos-composer {
+        border: 1px solid #dfe8e8;
+        border-radius: 13px;
+        overflow: hidden;
+        background: white;
+    }
+
+    .sos-composer:focus-within {
+        border-color: #087f83;
+        box-shadow: 0 0 0 3px rgba(8,127,131,.08);
+    }
+
+    .sos-composer textarea {
+        width: 100%;
+        min-height: 145px;
+        padding: 16px;
+        border: none;
+        outline: none;
+        resize: vertical;
+        color: #29464b;
+        font: inherit;
+        font-size: 13px;
+        line-height: 1.7;
+        background: transparent;
+    }
+
+    .sos-composer-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        background: #f8fbfb;
+        border-top: 1px solid #edf1f1;
+    }
+
+    .sos-char-count {
+        color: #94a1a3;
+        font-size: 11px;
+    }
+
+    .sos-contact {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 15px 0;
+        border-bottom: 1px solid #edf1f1;
+        cursor: pointer;
+    }
+
+    .sos-contact:last-child {
+        border-bottom: none;
+    }
+
+    .sos-contact input {
+        accent-color: #087f83;
+        width: 17px;
+        height: 17px;
+        flex-shrink: 0;
+    }
+
+    .sos-contact strong,
+    .sos-recipient strong {
+        display: block;
+        color: #29464b;
+    }
+
+    .sos-contact small,
+    .sos-recipient small {
+        display: block;
+        color: #819295;
+        margin-top: 4px;
+    }
+
+    .sos-status {
+        display: inline-block;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 5px 8px;
+        border-radius: 20px;
+        margin-top: 6px;
+    }
+
+    .sos-status.verified {
+        background: #e4f4f2;
+        color: #087f83;
+    }
+
+    .sos-status.unverified {
+        background: #fff3df;
+        color: #946c24;
+    }
+
+    .sos-save,
+    .sos-send-main {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: #087f83;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 13px 20px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background .2s;
+    }
+
+    .sos-save:hover,
+    .sos-send-main:hover {
+        background: #06696d;
+    }
+
+    .sos-send-main {
+        width: 100%;
+        margin-top: 20px;
+        font-size: 14px;
+    }
+
+    .sos-send-main:disabled {
+        background: #9aadae;
+        cursor: not-allowed;
+    }
+
+    .sos-warning {
+        color: #765d24;
+        background: #fff8e8;
+        border: 1px solid #f1e3bd;
+        padding: 13px;
+        border-radius: 9px;
+        font-size: 12px;
+        line-height: 1.7;
+        margin: 17px 0;
+    }
+
+    .sos-error {
+        color: #bd4545;
+        background: #fff0f0;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 18px;
+        font-size: 12px;
+    }
+
+    .sos-success {
+        color: #367b53;
+        background: #e9f6ee;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 18px;
+    }
+
+    .sos-empty {
+        padding: 20px;
+        background: #f7fafa;
+        border-radius: 9px;
+        color: #819295;
+        font-size: 13px;
+        text-align: center;
+    }
+
+    .sos-alternatives {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-top: 13px;
+    }
+
+    .sos-platform {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 13px 10px;
+        border: 1px solid #e1eaea;
+        border-radius: 9px;
+        background: white;
+        color: #29464b;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .sos-platform:hover {
+        background: #f0f8f7;
+        border-color: #b9ddda;
+    }
+
+    .sos-recipient {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 15px 0;
+        border-bottom: 1px solid #edf1f1;
+    }
+
+    .sos-recipient.visible {
+        display: flex;
+    }
+
+    .sos-recipient:last-child {
+        border-bottom: none;
+    }
+
+    .sos-recipient-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .sos-small-link {
+        display: inline-block;
+        background: #e8f5f4;
+        color: #087f83;
+        padding: 8px 12px;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .sos-small-link:hover {
+        background: #d8eeeb;
+    }
+
+    @media (max-width: 600px) {
+        .sos-card {
+            padding: 18px;
+        }
+
+        .sos-composer-footer {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .sos-alternatives {
+            grid-template-columns: 1fr;
+        }
+
+        .sos-recipient.visible {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+    }
+</style>
+@endpush
+
+@section('content')
+
+<div class="sos-page">
+
+    <a href="{{ route('trusted-contacts.index') }}" class="sos-back">
+        &larr; Back to Trusted Contacts
+    </a>
+
+    <h1>SOS Preferences</h1>
+
+    <p class="sos-description">
+        Customize your emergency message and choose which trusted contacts
+        should receive your SOS alerts.
+    </p>
+
+    @if(session('success'))
+        <div class="sos-success">
+            ✓ {{ session('success') }}
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="sos-error">
+            <ul>
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    {{-- MESSAGE AND RECIPIENT PREFERENCES --}}
+
+    <form action="{{ route('sos-preferences.update') }}" method="POST"
+          id="sos-preferences-form">
+
+        @csrf
+        @method('PUT')
+
+        {{-- EMERGENCY MESSAGE --}}
+
+        <div class="sos-card">
+
+            <h2>Your Emergency Message</h2>
+
+            <p class="sos-description">
+                Choose a suggested message or write your own.
+                You can edit it whenever you need.
+            </p>
+
+            <div class="sos-suggestion">
+
+                <span class="sos-suggestion-label">
+                    ✦ Suggested emergency message
+                </span>
+
+                <div class="sos-suggestion-bubble">
+                    {{ $suggestedMessage }}
+                </div>
+
+                <button
+                    type="button"
+                    class="sos-use-suggestion"
+                    id="use-sos-suggestion"
+                    data-suggestion="{{ $suggestedMessage }}"
+                >
+                    Use this suggestion
+                </button>
+
+            </div>
+
+            <label for="sos-message"
+                   style="display:block;font-size:12px;font-weight:700;color:#526d70;margin-bottom:9px;">
+                Your message
+            </label>
+
+            <div class="sos-composer">
+
+                <textarea
+                    id="sos-message"
+                    name="preset_message"
+                    maxlength="2000"
+                    placeholder="Type your emergency message here..."
+                >{{ $sosMessage }}</textarea>
+
+                <div class="sos-composer-footer">
+
+                    <span class="sos-char-count">
+                        <span id="sos-character-count">{{ mb_strlen($sosMessage) }}</span>/2000 characters
+                    </span>
+
+                    <span style="font-size:11px;color:#087f83;">
+                        ✎ Editable message
+                    </span>
+
+                </div>
+
+            </div>
+
+            {{-- MAIN SEND BUTTON --}}
+
+            <button
+                type="button"
+                class="sos-send-main"
+                id="send-emergency-message"
+            >
+                <span>➤</span>
+                Send Emergency Message
+            </button>
+
+            <div class="sos-warning">
+                The main button opens your SMS application with the selected
+                recipients and message. You must press Send in that application.
+                Your website cannot silently send SMS through your phone.
+            </div>
+
+            {{-- ALTERNATIVE PLATFORMS --}}
+
+            <h2 style="font-size:15px;margin-top:23px;">
+                Or send through another platform
+            </h2>
+
+            <p class="sos-description" style="margin-bottom:12px;">
+                Choose an alternative way to share your emergency message.
+            </p>
+
+            <div class="sos-alternatives">
+
+                <button type="button" class="sos-platform" id="share-whatsapp">
+                    <span>🟢</span> WhatsApp
+                </button>
+
+                <button type="button" class="sos-platform" id="share-messenger">
+                    <span>💬</span> Messenger
+                </button>
+
+                <button type="button" class="sos-platform" id="share-other">
+                    <span>↗</span> Other
+                </button>
+
+            </div>
+
+        </div>
+
+        {{-- SELECT RECIPIENTS --}}
+
+        <div class="sos-card">
+
+            <h2>Select SOS Recipients</h2>
+
+            <p class="sos-description">
+                Choose the trusted contacts you want to include in your
+                emergency alert list.
+            </p>
+
+            @forelse($contacts as $contact)
+
+                <label class="sos-contact">
+
+                    <input
+                        type="checkbox"
+                        class="sos-contact-checkbox"
+                        name="selected_contact_ids[]"
+                        value="{{ $contact->id }}"
+                        {{ in_array((string) $contact->id, $selectedIds, true) ? 'checked' : '' }}
+                    >
+
+                    <span>
+
+                        <strong>{{ $contact->name }}</strong>
+
+                        <small>
+                            {{ $contact->phone }}
+
+                            @if($contact->relationship)
+                                &middot; {{ $contact->relationship }}
+                            @endif
+                        </small>
+
+                        @if($contact->phone_verified_at)
+                            <span class="sos-status verified">
+                                Phone verified
+                            </span>
+                        @else
+                            <span class="sos-status unverified">
+                                Phone not verified
+                            </span>
+                        @endif
+
+                    </span>
+
+                </label>
+
+            @empty
+
+                <div class="sos-empty">
+                    You haven't added any trusted contacts yet.
+                    Add contacts before configuring SOS recipients.
+                </div>
+
+            @endforelse
+
+            <button type="submit" class="sos-save" style="margin-top:20px;">
+                Save SOS Preferences
+            </button>
+
+        </div>
+
+    </form>
+
+    {{-- SELECTED CONTACTS AND ALTERNATIVE SENDING LINKS --}}
+
+    <div class="sos-card">
+
+        <h2>Selected Emergency Contacts</h2>
+
+        <p class="sos-description">
+            You can also open an individual contact's SMS or WhatsApp
+            conversation below.
+        </p>
+
+        @forelse($contacts as $contact)
+
+            @php
+                $cleanPhone = preg_replace('/\D+/', '', $contact->phone);
+            @endphp
+
+            <div
+                class="sos-recipient {{ in_array((string) $contact->id, $selectedIds, true) ? 'visible' : '' }}"
+                data-recipient-id="{{ $contact->id }}"
+            >
+
+                <div>
+                    <strong>{{ $contact->name }}</strong>
+
+                    <small>{{ $contact->phone }}</small>
+
+                    @if($contact->phone_verified_at)
+                        <span class="sos-status verified">Phone verified</span>
+                    @else
+                        <span class="sos-status unverified">Phone not verified</span>
+                    @endif
+                </div>
+
+                <div class="sos-recipient-actions">
+
+                    <a
+                        class="sos-small-link individual-sms"
+                        data-phone="{{ $cleanPhone }}"
+                        href="sms:{{ $cleanPhone }}?body={{ rawurlencode($sosMessage) }}"
+                    >
+                        SMS
+                    </a>
+
+                    <a
+                        class="sos-small-link individual-whatsapp"
+                        data-phone="{{ $cleanPhone }}"
+                        href="https://wa.me/{{ $cleanPhone }}?text={{ rawurlencode($sosMessage) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        WhatsApp
+                    </a>
+
+                </div>
+
+            </div>
+
+        @empty
+
+            <div class="sos-empty">
+                No trusted contacts have been added yet.
+            </div>
+
+        @endforelse
+
+        @if($contacts->isNotEmpty())
+            <div class="sos-empty" id="no-selected-contacts" style="display:none;">
+                No contacts are currently selected. Select recipients above.
+            </div>
+        @endif
+
+    </div>
+
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const messageBox = document.getElementById('sos-message');
+    const characterCount = document.getElementById('sos-character-count');
+    const suggestionButton = document.getElementById('use-sos-suggestion');
+
+    const sendButton = document.getElementById('send-emergency-message');
+    const whatsappButton = document.getElementById('share-whatsapp');
+    const messengerButton = document.getElementById('share-messenger');
+    const otherButton = document.getElementById('share-other');
+
+    const checkboxes = document.querySelectorAll('.sos-contact-checkbox');
+    const recipientRows = document.querySelectorAll('.sos-recipient[data-recipient-id]');
+    const emptyMessage = document.getElementById('no-selected-contacts');
+
+    if (!messageBox) return;
+
+    function getSelectedContacts() {
+
+        return Array.from(checkboxes)
+            .filter(checkbox => checkbox.checked)
+            .map(checkbox => {
+                return document.querySelector(
+                    '.sos-recipient[data-recipient-id="' + checkbox.value + '"]'
+                );
+            })
+            .filter(Boolean);
+    }
+
+    function updateMessage() {
+
+        const message = messageBox.value;
+
+        if (characterCount) {
+            characterCount.textContent = message.length;
+        }
+
+        document.querySelectorAll('.individual-sms').forEach(function (link) {
+
+            link.href = 'sms:' + link.dataset.phone +
+                '?body=' + encodeURIComponent(message);
+
+        });
+
+        document.querySelectorAll('.individual-whatsapp').forEach(function (link) {
+
+            link.href = 'https://wa.me/' + link.dataset.phone +
+                '?text=' + encodeURIComponent(message);
+
+        });
+    }
+
+    function updateRecipients() {
+
+        let selectedCount = 0;
+
+        checkboxes.forEach(function (checkbox) {
+
+            const row = document.querySelector(
+                '.sos-recipient[data-recipient-id="' + checkbox.value + '"]'
+            );
+
+            if (row) {
+                row.classList.toggle('visible', checkbox.checked);
+            }
+
+            if (checkbox.checked) {
+                selectedCount++;
+            }
+
+        });
+
+        if (sendButton) {
+            sendButton.disabled = selectedCount === 0;
+        }
+
+        if (emptyMessage) {
+            emptyMessage.style.display =
+                selectedCount === 0 ? 'block' : 'none';
+        }
+    }
+
+    // Use the suggested message.
+
+    if (suggestionButton) {
+
+        suggestionButton.addEventListener('click', function () {
+
+            messageBox.value = suggestionButton.dataset.suggestion;
+
+            updateMessage();
+            messageBox.focus();
+
+        });
+
+    }
+
+    // Update links and character counter while typing.
+
+    messageBox.addEventListener('input', updateMessage);
+
+    // Update visible recipients when selection changes.
+
+    checkboxes.forEach(function (checkbox) {
+        checkbox.addEventListener('change', updateRecipients);
+    });
+
+    // Main action: open SMS with all selected recipients.
+
+    if (sendButton) {
+
+        sendButton.addEventListener('click', function () {
+
+            const selectedRows = getSelectedContacts();
+
+            if (selectedRows.length === 0) {
+                alert('Please select at least one trusted contact first.');
+                return;
+            }
+
+            const phones = selectedRows.map(function (row) {
+                return row.querySelector('.individual-sms').dataset.phone;
+            });
+
+            const message = messageBox.value.trim();
+
+            if (!message) {
+                alert('Please enter your emergency message.');
+                messageBox.focus();
+                return;
+            }
+
+            // Multiple-recipient SMS URI support varies by phone.
+            const smsUrl = 'sms:' + phones.join(',') +
+                '?body=' + encodeURIComponent(message);
+
+            window.location.href = smsUrl;
+
+        });
+
+    }
+
+    // Open WhatsApp for the first selected contact.
+    // The user can then send to additional contacts individually.
+
+    if (whatsappButton) {
+
+        whatsappButton.addEventListener('click', function () {
+
+            const selectedRows = getSelectedContacts();
+
+            if (selectedRows.length === 0) {
+                alert('Please select at least one trusted contact first.');
+                return;
+            }
+
+            const firstLink = selectedRows[0].querySelector('.individual-whatsapp');
+
+            window.open(firstLink.href, '_blank', 'noopener');
+
+        });
+
+    }
+
+    // Native sharing can show Messenger when it is installed and supported.
+
+    async function shareMessage() {
+
+        const selectedRows = getSelectedContacts();
+
+        if (selectedRows.length === 0) {
+            alert('Please select at least one trusted contact first.');
+            return;
+        }
+
+        const message = messageBox.value.trim();
+
+        if (!message) {
+            alert('Please enter your emergency message.');
+            return;
+        }
+
+        if (navigator.share) {
+
+            try {
+                await navigator.share({
+                    title: 'SafeRoute Emergency Message',
+                    text: message
+                });
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    alert('Sharing could not be opened on this device.');
+                }
+            }
+
+        } else {
+
+            try {
+                await navigator.clipboard.writeText(message);
+                alert('Your emergency message has been copied. Open your preferred messaging application and paste it.');
+            } catch (error) {
+                alert('Please copy your message manually and share it through your preferred application.');
+            }
+
+        }
+    }
+
+    if (messengerButton) {
+        messengerButton.addEventListener('click', shareMessage);
+    }
+
+    if (otherButton) {
+        otherButton.addEventListener('click', shareMessage);
+    }
+
+    updateMessage();
+    updateRecipients();
+
+});
+</script>
+
+@endsection
