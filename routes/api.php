@@ -50,3 +50,5 @@ Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::cla
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
 });
 
+
+require __DIR__.'/safety_api.php';

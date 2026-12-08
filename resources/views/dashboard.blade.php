@@ -159,6 +159,27 @@
             </span>
         </div>
 
+
+        {{-- Unsafe-Area Reporting --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9873;</div>
+            <h3>Report Unsafe Area</h3>
+            <p>Drop a pin, describe what happened, and help the community verify unsafe spots.</p>
+            <a href="{{ route('safety.report') }}" class="dashboard-link">
+                Open Reporting &rarr;
+            </a>
+        </div>
+
+        {{-- Safety Heatmap --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9728;</div>
+            <h3>Safety Heatmap</h3>
+            <p>See hotspots of verified reports and filter by category, time of day and date.</p>
+            <a href="{{ route('safety.heatmap') }}" class="dashboard-link">
+                Open Heatmap &rarr;
+            </a>
+        </div>
+
         {{-- Account Overview --}}
         <div class="dashboard-card">
             <div class="icon">&#9834;</div>

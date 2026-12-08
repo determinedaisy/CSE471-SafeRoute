@@ -261,6 +261,19 @@
     <span class="nav-icon">&#9992;</span>
     Trip Planner
 </a>
+
+                <a href="{{ route('safety.report') }}"
+                   class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
+                    <span class="nav-icon">&#9873;</span>
+                    Report Unsafe Area
+                </a>
+
+                <a href="{{ route('safety.heatmap') }}"
+                   class="{{ request()->routeIs('safety.heatmap') ? 'active' : '' }}">
+                    <span class="nav-icon">&#9728;</span>
+                    Safety Heatmap
+                </a>
+
                 <div class="sidebar-bottom">
 
                     <form action="{{ route('logout') }}" method="POST">

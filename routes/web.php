@@ -78,3 +78,4 @@ Route::middleware('auth')->group(function () {
     return view('trips.index');
 })->name('trips.index');  
 });
+require __DIR__.'/safety_web.php';
