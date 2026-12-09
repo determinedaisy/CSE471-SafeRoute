@@ -1,12 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Auth;
+
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\TrustedContactWebController;
+use App\Http\Controllers\API\AlertController;
 
 // Public homepage
 Route::get('/', function () {
-    if (auth()->check()) {
+    if (Auth::check()) {
         return redirect()->route('dashboard');
     }
 
@@ -15,7 +19,6 @@ Route::get('/', function () {
 
 // Guest routes
 Route::middleware('guest')->group(function () {
-
     Route::get('/register', function () {
         return view('auth.register');
     })->name('register');
@@ -33,10 +36,74 @@ Route::middleware('guest')->group(function () {
 // Authenticated routes
 Route::middleware('auth')->group(function () {
 
+    // Dashboard
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
 
+    // Logout
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');
+
+    // Trusted Contacts
+    Route::get('/trusted-contacts', [TrustedContactWebController::class, 'index'])
+        ->name('trusted-contacts.index');
+
+    Route::post('/trusted-contacts', [TrustedContactWebController::class, 'store'])
+        ->name('trusted-contacts.store');
+
+    Route::put('/trusted-contacts/{id}', [TrustedContactWebController::class, 'update'])
+        ->name('trusted-contacts.update');
+
+    Route::delete('/trusted-contacts/{id}', [TrustedContactWebController::class, 'destroy'])
+        ->name('trusted-contacts.destroy');
+
+    // Development OTP verification
+    Route::post(
+        '/trusted-contacts/{id}/send-code',
+        [TrustedContactWebController::class, 'sendCode']
+    )->middleware('throttle:5,1')
+        ->name('trusted-contacts.send-code');
+
+    Route::post(
+        '/trusted-contacts/{id}/verify-code',
+        [TrustedContactWebController::class, 'verifyCode']
+    )->middleware('throttle:10,1')
+        ->name('trusted-contacts.verify-code');
+
+    // SOS Preferences
+    Route::get('/sos-preferences', [TrustedContactWebController::class, 'sosPreferences'])
+        ->name('sos-preferences.index');
+
+    Route::put('/sos-preferences', [TrustedContactWebController::class, 'updatePreferences'])
+        ->name('sos-preferences.update');
+
+    // Trip Planner
+    Route::get('/trip-planner', function () {
+        return view('trips.index');
+    })->name('trips.index');
+
+/// Alert Log & Analytics — Admin only
+Route::middleware('admin')->group(function () {
+
+    Route::view('/alert-log', 'alerts.index')
+        ->name('alerts.index');
+
+    Route::get('/alert-log/data', [AlertController::class, 'adminIndex'])
+        ->name('alerts.data');
+
+    Route::get('/alert-log/analytics', [AlertController::class, 'adminAnalytics'])
+        ->name('alerts.analytics');
+
+    Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
+        ->name('alerts.timeline');
+
 });
+    Route::post('/sos-preferences/record-whatsapp', [AlertController::class, 'storeWhatsApp'])
+    ->name('sos-preferences.record-whatsapp');
+    Route::post('/sos-preferences/record-messenger', [AlertController::class, 'storeMessenger'])
+    ->name('sos-preferences.record-messenger');
+});
+
+// Additional safety routes
+require __DIR__.'/safety_web.php';

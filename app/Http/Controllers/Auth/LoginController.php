@@ -13,32 +13,52 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    public function store(Request $request)
-    {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required'],
-        ]);
+public function store(Request $request)
+{
+    $credentials = $request->validate([
+        'email' => ['required', 'email'],
+        'password' => ['required'],
+    ]);
 
-        if (Auth::attempt($credentials)) {
-            $request->session()->regenerate();
+    if (Auth::attempt($credentials)) {
+        $request->session()->regenerate();
 
-           return redirect()->route('dashboard');
-        }
+        $user = Auth::user();
 
-        return back()->withErrors([
-            'email' => 'The provided email or password is incorrect.',
-        ])->onlyInput('email');
+        // Create a Sanctum token for API requests
+        $token = $user->createToken('SafeRoute Web Token')->plainTextToken;
+
+        // Store token in authenticated session
+        $request->session()->put('api_token', $token);
+
+        return redirect()->route('dashboard');
     }
 
-    public function destroy(Request $request)
-    {
-        Auth::logout();
+    return back()->withErrors([
+        'email' => 'The provided email or password is incorrect.',
+    ])->onlyInput('email');
+}
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+   
 
-        return redirect()->route('login');
+    
+public function destroy(Request $request)
+{
+    $user = Auth::user();
+
+    if ($user) {
+        $user->tokens()
+            ->where('name', 'SafeRoute Web Token')
+            ->delete();
     }
+
+    Auth::logout();
+
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+
+    return redirect()->route('login');
+}
+
 }
 

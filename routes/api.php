@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\TrustedContactController;
 use App\Http\Controllers\API\AlertController;
+use App\Http\Controllers\API\TripController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -23,11 +24,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/trusted-contacts/{id}', [TrustedContactController::class, 'show']);
 
     // Alert Log & Analytics APIs
-    Route::get('/alerts/analytics', [AlertController::class, 'analytics']);
-    Route::get('/alerts/timeline', [AlertController::class, 'timeline']);
-    Route::get('/alerts/{id}', [AlertController::class, 'show']);
-    Route::get('/alerts', [AlertController::class, 'index']);
-
+Route::post('/alerts', [AlertController::class, 'store']);
+Route::get('/alerts/analytics', [AlertController::class, 'analytics']);
+Route::get('/alerts/timeline', [AlertController::class, 'timeline']);
+Route::get('/alerts/{id}', [AlertController::class, 'show']);
+Route::get('/alerts', [AlertController::class, 'index']);
 
 // Trusted Contacts: update and delete
 Route::put('/trusted-contacts/{id}', [TrustedContactController::class, 'update']);
@@ -40,5 +41,14 @@ Route::put('/sos-preferences', [TrustedContactController::class, 'updatePreferen
 Route::post('/trusted-contacts/{id}/send-code', [TrustedContactController::class, 'sendCode']);
 Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::class, 'verifyCode']);
 
+
+    // Trip Creation & Route Planning APIs
+    Route::post('/routes/save', [TripController::class, 'saveRoute']);
+    Route::get('/routes/saved', [TripController::class, 'getSavedRoutes']);
+    Route::post('/routes/search', [TripController::class, 'findRoutes']);
+    Route::post('/trips/start', [TripController::class, 'startTrip']);
+    Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
 });
 
+
+require __DIR__.'/safety_api.php';

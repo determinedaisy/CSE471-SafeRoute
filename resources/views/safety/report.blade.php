@@ -1,0 +1,437 @@
+@extends('layouts.app')
+
+@section('title', 'Report an Unsafe Area | SafeRoute')
+
+@push('styles')
+    @include('safety._base')
+@endpush
+
+@section('content')
+<div class="sf-wrap">
+    <div id="sfMap"></div>
+
+    <div class="sf-search">
+        <span>&#128269;</span>
+        <input type="text" id="searchBox" placeholder="Search for Location">
+        <button type="button" id="searchBtn" aria-label="Search">&rarr;</button>
+    </div>
+
+    <button type="button" class="sf-locate" id="locateBtn" title="Use my location">&#9678;</button>
+
+    <div class="sf-panel">
+        <div class="sf-head">
+            <h2 id="panelTitle">File a Report</h2>
+            <span class="sf-badge" id="badge">Draft</span>
+        </div>
+
+        <div class="sf-tabs">
+            <button type="button" class="sf-tab on" data-tab="file">File</button>
+            <button type="button" class="sf-tab" data-tab="mine">My reports</button>
+            <button type="button" class="sf-tab" data-tab="verify">Verify</button>
+        </div>
+
+        {{-- FILE / EDIT --}}
+        <div id="tab-file">
+            <div class="sf-field">
+                <div class="sf-label"><div class="lt"><span class="ic">&#128205;</span>Location Details</div></div>
+                <input class="sf-input" id="location" placeholder="Tap the map to drop a pin" readonly>
+            </div>
+
+            <div class="sf-field">
+                <div class="sf-label">
+                    <div class="lt"><span class="ic">&#128339;</span>Time of incident</div>
+                    <div class="sf-toggle">
+                        <button type="button" id="fmt12">12h</button><button type="button" id="fmt24" class="on">24h</button>
+                    </div>
+                </div>
+                <div class="sf-time">
+                    <input type="number" id="hh" min="0" max="23" value="12">
+                    <b>:</b>
+                    <input type="number" id="mm" min="0" max="59" value="00">
+                    <select id="ampm" style="display:none"><option>AM</option><option>PM</option></select>
+                </div>
+            </div>
+
+            <div class="sf-field">
+                <div class="sf-label"><div class="lt"><span class="ic">&#128197;</span>Date of the incident</div></div>
+                <input class="sf-input" id="dateBox" placeholder="Pick a date">
+            </div>
+
+            <div class="sf-field">
+                <div class="sf-label"><div class="lt"><span class="ic">&#9888;</span>Category</div></div>
+                <select class="sf-select" id="category"><option value="">Choose a category</option></select>
+            </div>
+
+            <div class="sf-field">
+                <div class="sf-label"><div class="lt"><span class="ic">&#9998;</span>What happened?</div></div>
+                <textarea class="sf-textarea" id="description" maxlength="500" placeholder="A phone theft happened when getting off the bus"></textarea>
+                <button type="button" class="sf-gemini" id="geminiBtn">&#10024; Edit with Gemini</button>
+            </div>
+
+            <button type="button" class="sf-btn" id="submitBtn">Submit report</button>
+            <button type="button" class="sf-btn alt" id="cancelEdit" style="display:none">Cancel editing</button>
+            <div class="sf-msg" id="msg"></div>
+        </div>
+
+        {{-- MY REPORTS --}}
+        <div id="tab-mine" style="display:none">
+            <ul class="sf-list" id="mineList"></ul>
+        </div>
+
+        {{-- COMMUNITY VERIFICATION --}}
+        <div id="tab-verify" style="display:none">
+            <p class="sf-empty" style="margin-top:0">Reports from other people stay pending until the community confirms them.</p>
+            <ul class="sf-list" id="verifyList"></ul>
+            <div class="sf-msg" id="verifyMsg"></div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+<script>
+(function () {
+    const CSRF = "{{ csrf_token() }}";
+    const BASE = "{{ url('/safety/data') }}";
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    async function api(path, opts) {
+        opts = opts || {};
+        const headers = { 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF, 'X-Requested-With': 'XMLHttpRequest' };
+        if (opts.body) headers['Content-Type'] = 'application/json';
+        const res = await fetch(BASE + path, {
+            method: opts.method || 'GET',
+            headers: headers,
+            body: opts.body ? JSON.stringify(opts.body) : undefined,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const msg = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'Request failed');
+            throw new Error(msg);
+        }
+        return data;
+    }
+
+    function say(el, text, kind) {
+        el.textContent = text || '';
+        el.className = 'sf-msg' + (kind ? ' ' + kind : '');
+    }
+
+    // ---------- map ----------
+    const map = L.map('sfMap', { zoomControl: false, minZoom: 2, worldCopyJump: true }).setView([23.779, 90.415], 13);
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    let marker = null;
+    let lat = null, lng = null;
+    let editingId = null;
+    let aiEdited = false;
+    let aiOriginal = null;
+    let lastPlace = null;
+
+    async function reverse(la, lo) {
+        try {
+            const j = await api('/geo/reverse?lat=' + la + '&lng=' + lo);
+            return j.label || (la.toFixed(5) + ', ' + lo.toFixed(5));
+        } catch (e) {
+            return la.toFixed(5) + ', ' + lo.toFixed(5);
+        }
+    }
+
+    async function setPin(la, lo, address) {
+        lat = la; lng = lo;
+        if (!marker) {
+            marker = L.marker([la, lo], { draggable: true }).addTo(map);
+            marker.on('dragend', () => { const p = marker.getLatLng(); setPin(p.lat, p.lng); });
+        } else {
+            marker.setLatLng([la, lo]);
+        }
+        $('location').value = address || 'Finding address...';
+        if (!address) $('location').value = await reverse(la, lo);
+    }
+
+    map.on('click', (e) => setPin(e.latlng.lat, e.latlng.lng));
+
+    // Zoom to fit the place: a whole country zooms out, a street or building zooms in.
+    function focusPlace(j) {
+        if (j.bbox && (j.bbox[2] - j.bbox[0] > 0.0005 || j.bbox[3] - j.bbox[1] > 0.0005)) {
+            map.fitBounds([[j.bbox[0], j.bbox[1]], [j.bbox[2], j.bbox[3]]], { maxZoom: 17, padding: [40, 40] });
+        } else {
+            map.setView([j.lat, j.lng], 17);
+        }
+    }
+
+    async function search() {
+        const q = $('searchBox').value.trim();
+        if (!q) return;
+        try {
+            const j = await api('/geo/search?q=' + encodeURIComponent(q));
+            focusPlace(j);
+            lastPlace = j;
+            setPin(j.lat, j.lng, j.label);
+        } catch (e) {
+            say($('msg'), e.message, 'err');
+        }
+    }
+    $('searchBtn').addEventListener('click', search);
+    $('searchBox').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+
+    $('locateBtn').addEventListener('click', () => {
+        if (marker) {
+            const p = marker.getLatLng();
+            if (lastPlace && Math.abs(lastPlace.lat - p.lat) < 1e-6 && Math.abs(lastPlace.lng - p.lng) < 1e-6) focusPlace(lastPlace); else map.setView(p, 17);
+            return;
+        }
+        if (!navigator.geolocation) return say($('msg'), 'Geolocation is not supported.', 'err');
+        navigator.geolocation.getCurrentPosition(
+            (p) => { map.setView([p.coords.latitude, p.coords.longitude], 17); setPin(p.coords.latitude, p.coords.longitude); },
+            () => say($('msg'), 'Could not get your location.', 'err')
+        );
+    });
+
+    // ---------- date + time ----------
+    const datePicker = flatpickr('#dateBox', {
+        defaultDate: 'today', maxDate: 'today', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j M, Y', disableMobile: true,
+    });
+
+    let is24 = true;
+    const pad = (n) => String(n).padStart(2, '0');
+
+    function get24() {
+        let h = parseInt($('hh').value, 10), m = parseInt($('mm').value, 10);
+        if (isNaN(h) || isNaN(m)) return null;
+        if (!is24) {
+            if (h < 1 || h > 12) return null;
+            h = h % 12;
+            if ($('ampm').value === 'PM') h += 12;
+        }
+        if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+        return pad(h) + ':' + pad(m);
+    }
+
+    function setTime(hhmm) {
+        const parts = hhmm.split(':');
+        const h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
+        if (is24) {
+            $('hh').value = pad(h);
+        } else {
+            $('hh').value = pad(h % 12 === 0 ? 12 : h % 12);
+            $('ampm').value = h >= 12 ? 'PM' : 'AM';
+        }
+        $('mm').value = pad(m);
+    }
+
+    function setFormat(use24) {
+        const current = get24();
+        is24 = use24;
+        $('fmt24').classList.toggle('on', use24);
+        $('fmt12').classList.toggle('on', !use24);
+        $('ampm').style.display = use24 ? 'none' : '';
+        $('hh').min = use24 ? 0 : 1;
+        $('hh').max = use24 ? 23 : 12;
+        if (current) setTime(current);
+    }
+    $('fmt24').addEventListener('click', () => setFormat(true));
+    $('fmt12').addEventListener('click', () => setFormat(false));
+
+    function nowTime() {
+        const d = new Date();
+        setTime(pad(d.getHours()) + ':' + pad(d.getMinutes()));
+    }
+
+    // ---------- categories ----------
+    api('/categories').then((list) => {
+        $('category').innerHTML = '<option value="">Choose a category</option>' +
+            list.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+    }).catch(() => say($('msg'), 'Could not load categories.', 'err'));
+
+    // ---------- form ----------
+    function resetForm() {
+        editingId = null;
+        aiEdited = false;
+        aiOriginal = null;
+        $('panelTitle').textContent = 'File a Report';
+        $('badge').textContent = 'Draft';
+        $('submitBtn').textContent = 'Submit report';
+        $('cancelEdit').style.display = 'none';
+        $('description').value = '';
+        $('category').value = '';
+        $('location').value = '';
+        datePicker.setDate(new Date(), true);
+        nowTime();
+        if (marker) { map.removeLayer(marker); marker = null; }
+        lat = lng = null;
+    }
+
+    async function submit() {
+        const time = get24();
+        if (lat === null) return say($('msg'), 'Drop a pin on the map first.', 'err');
+        if (!time) return say($('msg'), 'Enter a valid time.', 'err');
+        if (!$('category').value) return say($('msg'), 'Choose a category.', 'err');
+        if (!$('description').value.trim()) return say($('msg'), 'Describe what happened.', 'err');
+
+        const body = {
+            category_id: parseInt($('category').value, 10),
+            description: $('description').value.trim(),
+            incident_date: $('dateBox').value,
+            incident_time: time,
+            latitude: Number(lat.toFixed(7)),
+            longitude: Number(lng.toFixed(7)),
+            address: $('location').value.slice(0, 255),
+        };
+        if (aiEdited) {
+            body.ai_edited = true;
+            body.original_description = (aiOriginal || '').slice(0, 500);
+        }
+
+        $('submitBtn').disabled = true;
+        try {
+            if (editingId) {
+                await api('/reports/' + editingId, { method: 'PUT', body: body });
+                say($('msg'), 'Report updated. It is pending verification again.', 'ok');
+            } else {
+                await api('/reports', { method: 'POST', body: body });
+                say($('msg'), 'Report submitted. It is pending community verification.', 'ok');
+            }
+            resetForm();
+            loadMine();
+        } catch (e) {
+            say($('msg'), e.message, 'err');
+        } finally {
+            $('submitBtn').disabled = false;
+        }
+    }
+    $('submitBtn').addEventListener('click', submit);
+    $('cancelEdit').addEventListener('click', () => { resetForm(); say($('msg'), ''); });
+
+    // ---------- Edit with Gemini ----------
+    $('geminiBtn').addEventListener('click', async () => {
+        const text = $('description').value.trim();
+        if (text.length < 5) return say($('msg'), 'Write a few words first, then Gemini can polish them.', 'err');
+        $('geminiBtn').disabled = true;
+        say($('msg'), 'Gemini is rewriting...', '');
+        try {
+            const res = await api('/ai/refine', { method: 'POST', body: { text: text } });
+            if (!aiEdited) aiOriginal = text;
+            aiEdited = true;
+            $('description').value = res.text;
+            say($('msg'), 'Rewritten by Gemini. You can still edit it before submitting.', 'ok');
+        } catch (e) {
+            say($('msg'), e.message, 'err');
+        } finally {
+            $('geminiBtn').disabled = false;
+        }
+    });
+
+    // ---------- my reports ----------
+    let mine = [];
+
+    function fmtWhen(r) {
+        return r.incident_date + ' ' + r.incident_time;
+    }
+
+    async function loadMine() {
+        try {
+            mine = await api('/reports');
+        } catch (e) {
+            $('mineList').innerHTML = '<li class="sf-empty">' + esc(e.message) + '</li>';
+            return;
+        }
+        if (!mine.length) { $('mineList').innerHTML = '<li class="sf-empty">You have not filed any reports yet.</li>'; return; }
+        $('mineList').innerHTML = mine.map((r) =>
+            '<li class="sf-item" data-id="' + r.id + '">' +
+            '<span class="sf-status ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+            '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
+            '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
+            '<div class="row"><button type="button" data-act="edit">Edit</button>' +
+            '<button type="button" class="danger" data-act="del">Delete</button></div></li>'
+        ).join('');
+    }
+
+    $('mineList').addEventListener('click', async (e) => {
+        const li = e.target.closest('.sf-item');
+        if (!li) return;
+        const r = mine.find((x) => String(x.id) === li.dataset.id);
+        if (!r) return;
+        const act = e.target.dataset.act;
+
+        if (act === 'del') {
+            if (!confirm('Delete this report?')) return;
+            try { await api('/reports/' + r.id, { method: 'DELETE' }); loadMine(); } catch (err) { alert(err.message); }
+            return;
+        }
+
+        map.setView([parseFloat(r.latitude), parseFloat(r.longitude)], 17);
+        if (act === 'edit') {
+            showTab('file');
+            editingId = r.id;
+            aiEdited = false;
+            aiOriginal = null;
+            $('panelTitle').textContent = 'Edit report';
+            $('badge').textContent = 'Editing #' + r.id;
+            $('submitBtn').textContent = 'Save changes';
+            $('cancelEdit').style.display = '';
+            $('category').value = r.category_id;
+            $('description').value = r.description;
+            datePicker.setDate(r.incident_date, true);
+            setTime(r.incident_time);
+            setPin(parseFloat(r.latitude), parseFloat(r.longitude), r.address || null);
+            say($('msg'), 'Change what you need, then save. Saving makes it pending again.', '');
+        }
+    });
+
+    // ---------- community verification ----------
+    let pendingList = [];
+
+    async function loadPending() {
+        try {
+            pendingList = await api('/reports/pending');
+        } catch (e) {
+            $('verifyList').innerHTML = '<li class="sf-empty">' + esc(e.message) + '</li>';
+            return;
+        }
+        if (!pendingList.length) { $('verifyList').innerHTML = '<li class="sf-empty">Nothing waiting for verification.</li>'; return; }
+        $('verifyList').innerHTML = pendingList.map((r) =>
+            '<li class="sf-item" data-id="' + r.id + '">' +
+            '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
+            '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
+            '<div class="row"><button type="button" class="good" data-vote="confirmed">Confirm</button>' +
+            '<button type="button" class="danger" data-vote="rejected">Reject</button></div></li>'
+        ).join('');
+    }
+
+    $('verifyList').addEventListener('click', async (e) => {
+        const li = e.target.closest('.sf-item');
+        if (!li) return;
+        const r = pendingList.find((x) => String(x.id) === li.dataset.id);
+        if (!r) return;
+        const vote = e.target.dataset.vote;
+        if (!vote) { map.setView([parseFloat(r.latitude), parseFloat(r.longitude)], 17); return; }
+        try {
+            const res = await api('/reports/' + r.id + '/verify', { method: 'POST', body: { status: vote } });
+            say($('verifyMsg'), 'Vote recorded. Report is now ' + res.report_status + '.', 'ok');
+            loadPending();
+        } catch (err) {
+            say($('verifyMsg'), err.message, 'err');
+        }
+    });
+
+    // ---------- tabs ----------
+    function showTab(name) {
+        ['file', 'mine', 'verify'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
+        document.querySelectorAll('.sf-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+        if (name === 'mine') loadMine();
+        if (name === 'verify') loadPending();
+    }
+    document.querySelectorAll('.sf-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+    nowTime();
+})();
+</script>
+@endpush

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TrustedContactVerification extends Model
 {
@@ -14,8 +15,17 @@ class TrustedContactVerification extends Model
         'verified_at',
     ];
 
-    protected $casts = [
-        'expires_at' => 'datetime',
-        'verified_at' => 'datetime',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'expires_at' => 'datetime',
+            'attempts' => 'integer',
+            'verified_at' => 'datetime',
+        ];
+    }
+
+    public function trustedContact(): BelongsTo
+    {
+        return $this->belongsTo(TrustedContact::class);
+    }
 }
