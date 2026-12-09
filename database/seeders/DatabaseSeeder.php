@@ -44,5 +44,7 @@ class DatabaseSeeder extends Seeder
                 ['updated_at' => now(), 'created_at' => now()]
             );
         }
+        // Seed sample Alert Log records.
+$this->call(AlertLogSeeder::class);
     }
 }
