@@ -1,5 +1,3 @@
-
-
 @extends('layouts.app')
 
 @section('title', 'SOS Preferences | SafeRoute')
@@ -514,41 +512,40 @@
 
             @forelse($contacts as $contact)
 
-                <label class="sos-contact">
+               <label class="sos-contact">
 
-                    <input
-                        type="checkbox"
-                        class="sos-contact-checkbox"
-                        name="selected_contact_ids[]"
-                        value="{{ $contact->id }}"
-                        {{ in_array((string) $contact->id, $selectedIds, true) ? 'checked' : '' }}
-                    >
+    <input
+        type="checkbox"
+        class="sos-contact-checkbox"
+        name="selected_contact_ids[]"
+        value="{{ $contact->id }}"
+        {{ !$contact->phone_verified_at ? 'disabled' : '' }}
+        {{ $contact->phone_verified_at && in_array((string) $contact->id, $selectedIds, true) ? 'checked' : '' }}
+    >
 
-                    <span>
+    <span>
+        <strong>{{ $contact->name }}</strong>
 
-                        <strong>{{ $contact->name }}</strong>
+        <small>
+            {{ $contact->phone }}
 
-                        <small>
-                            {{ $contact->phone }}
+            @if($contact->relationship)
+                &middot; {{ $contact->relationship }}
+            @endif
+        </small>
 
-                            @if($contact->relationship)
-                                &middot; {{ $contact->relationship }}
-                            @endif
-                        </small>
+        @if($contact->phone_verified_at)
+            <span class="sos-status verified">
+                Phone verified
+            </span>
+        @else
+            <span class="sos-status unverified">
+                Verify phone to enable SOS selection
+            </span>
+        @endif
+    </span>
 
-                        @if($contact->phone_verified_at)
-                            <span class="sos-status verified">
-                                Phone verified
-                            </span>
-                        @else
-                            <span class="sos-status unverified">
-                                Phone not verified
-                            </span>
-                        @endif
-
-                    </span>
-
-                </label>
+</label>
 
             @empty
 
@@ -642,7 +639,6 @@
     </div>
 
 </div>
-
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
@@ -656,52 +652,45 @@ document.addEventListener('DOMContentLoaded', function () {
     const otherButton = document.getElementById('share-other');
 
     const checkboxes = document.querySelectorAll('.sos-contact-checkbox');
-    const recipientRows = document.querySelectorAll('.sos-recipient[data-recipient-id]');
     const emptyMessage = document.getElementById('no-selected-contacts');
 
     if (!messageBox) return;
 
     function getSelectedContacts() {
-
         return Array.from(checkboxes)
             .filter(checkbox => checkbox.checked)
-            .map(checkbox => {
-                return document.querySelector(
-                    '.sos-recipient[data-recipient-id="' + checkbox.value + '"]'
-                );
-            })
+            .map(checkbox => document.querySelector(
+                '.sos-recipient[data-recipient-id="' + checkbox.value + '"]'
+            ))
             .filter(Boolean);
     }
 
-    function updateMessage() {
+    function getSelectedContactIds() {
+        return getSelectedContacts().map(row => row.dataset.recipientId);
+    }
 
+    function updateMessage() {
         const message = messageBox.value;
 
         if (characterCount) {
             characterCount.textContent = message.length;
         }
 
-        document.querySelectorAll('.individual-sms').forEach(function (link) {
-
+        document.querySelectorAll('.individual-sms').forEach(link => {
             link.href = 'sms:' + link.dataset.phone +
                 '?body=' + encodeURIComponent(message);
-
         });
 
-        document.querySelectorAll('.individual-whatsapp').forEach(function (link) {
-
+        document.querySelectorAll('.individual-whatsapp').forEach(link => {
             link.href = 'https://wa.me/' + link.dataset.phone +
                 '?text=' + encodeURIComponent(message);
-
         });
     }
 
     function updateRecipients() {
-
         let selectedCount = 0;
 
-        checkboxes.forEach(function (checkbox) {
-
+        checkboxes.forEach(checkbox => {
             const row = document.querySelector(
                 '.sos-recipient[data-recipient-id="' + checkbox.value + '"]'
             );
@@ -713,7 +702,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (checkbox.checked) {
                 selectedCount++;
             }
-
         });
 
         if (sendButton) {
@@ -726,37 +714,57 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Use the suggested message.
+    function getCsrfToken() {
+        const token = document.querySelector('meta[name="csrf-token"]');
 
-    if (suggestionButton) {
+        if (!token) {
+            throw new Error('CSRF token not found. Please refresh the page.');
+        }
 
-        suggestionButton.addEventListener('click', function () {
-
-            messageBox.value = suggestionButton.dataset.suggestion;
-
-            updateMessage();
-            messageBox.focus();
-
-        });
-
+        return token.getAttribute('content');
     }
 
-    // Update links and character counter while typing.
+    async function recordSosAlert(url, contactIds, message) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': getCsrfToken()
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                contact_ids: contactIds,
+                message: message
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || 'Could not record the SOS alert.');
+        }
+
+        return result;
+    }
+
+    if (suggestionButton) {
+        suggestionButton.addEventListener('click', function () {
+            messageBox.value = suggestionButton.dataset.suggestion;
+            updateMessage();
+            messageBox.focus();
+        });
+    }
 
     messageBox.addEventListener('input', updateMessage);
 
-    // Update visible recipients when selection changes.
-
-    checkboxes.forEach(function (checkbox) {
+    checkboxes.forEach(checkbox => {
         checkbox.addEventListener('change', updateRecipients);
     });
 
-    // Main action: open SMS with all selected recipients.
-
+    // SMS: opens the user's SMS application.
     if (sendButton) {
-
         sendButton.addEventListener('click', function () {
-
             const selectedRows = getSelectedContacts();
 
             if (selectedRows.length === 0) {
@@ -764,35 +772,164 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            const phones = selectedRows.map(function (row) {
-                return row.querySelector('.individual-sms').dataset.phone;
-            });
+            const phones = selectedRows.map(row =>
+                row.querySelector('.individual-sms').dataset.phone
+            );
 
             const message = messageBox.value.trim();
 
             if (!message) {
                 alert('Please enter your emergency message.');
-                messageBox.focus();
                 return;
             }
 
-            // Multiple-recipient SMS URI support varies by phone.
-            const smsUrl = 'sms:' + phones.join(',') +
+            window.location.href =
+                'sms:' + phones.join(',') +
                 '?body=' + encodeURIComponent(message);
-
-            window.location.href = smsUrl;
-
         });
-
     }
 
-    // Open WhatsApp for the first selected contact.
-    // The user can then send to additional contacts individually.
-
+    // WhatsApp: record all selected contacts, then open the first contact.
     if (whatsappButton) {
+        whatsappButton.addEventListener('click', async function () {
+            const selectedRows = getSelectedContacts();
+            const contactIds = getSelectedContactIds();
+            const message = messageBox.value.trim();
 
-        whatsappButton.addEventListener('click', function () {
+            if (contactIds.length === 0) {
+                alert('Please select at least one trusted contact first.');
+                return;
+            }
 
+            if (!message) {
+                alert('Please enter your emergency message.');
+                return;
+            }
+
+            const firstLink = selectedRows[0].querySelector('.individual-whatsapp');
+
+            if (!firstLink) {
+                alert('Could not identify the selected contact.');
+                return;
+            }
+
+            // Open immediately to reduce popup-blocking issues.
+            const whatsappWindow = window.open('about:blank', '_blank');
+
+            if (!whatsappWindow) {
+                alert('Please allow pop-ups for this site to continue.');
+                return;
+            }
+
+            whatsappButton.disabled = true;
+
+            try {
+                await recordSosAlert(
+                    @json(route('sos-preferences.record-whatsapp')),
+                    contactIds,
+                    message
+                );
+
+                whatsappWindow.location.href = firstLink.href;
+
+                alert(
+                    'SOS activity recorded for all selected contacts. ' +
+                    'WhatsApp is opening for the first contact. ' +
+                    'Message delivery is not confirmed.'
+                );
+
+            } catch (error) {
+                whatsappWindow.close();
+                alert(error.message || 'Could not record the WhatsApp activity.');
+            } finally {
+                whatsappButton.disabled = false;
+            }
+        });
+    }
+
+    // Messenger: initiate native sharing during the click,
+    // then record the intended contacts.
+    if (messengerButton) {
+        messengerButton.addEventListener('click', async function () {
+            const contactIds = getSelectedContactIds();
+            const message = messageBox.value.trim();
+
+            if (contactIds.length === 0) {
+                alert('Please select at least one trusted contact first.');
+                return;
+            }
+
+            if (!message) {
+                alert('Please enter your emergency message.');
+                return;
+            }
+
+            if (!navigator.share) {
+                alert('Native sharing is not supported on this device.');
+                return;
+            }
+
+            messengerButton.disabled = true;
+
+            // Start the native share immediately during the click.
+            let sharePromise;
+
+            try {
+                sharePromise = navigator.share({
+                    title: 'SafeRoute Emergency Message',
+                    text: message
+                });
+            } catch (error) {
+                messengerButton.disabled = false;
+                alert('Sharing could not be opened on this device.');
+                return;
+            }
+
+            try {
+                await recordSosAlert(
+                    @json(route('sos-preferences.record-messenger')),
+                    contactIds,
+                    message
+                );
+
+                try {
+                    await sharePromise;
+
+                    alert(
+                        'SOS activity recorded for all selected contacts. ' +
+                        'The sharing process completed, but the actual recipients ' +
+                        'and message delivery are not confirmed.'
+                    );
+
+                } catch (shareError) {
+                    if (shareError.name === 'AbortError') {
+                        alert(
+                            'SOS activity was recorded, but sharing was cancelled. ' +
+                            'No recipient or delivery is confirmed.'
+                        );
+                    } else {
+                        alert(
+                            'SOS activity was recorded, but sharing could not be completed.'
+                        );
+                    }
+                }
+
+            } catch (error) {
+                alert(error.message || 'Could not record the Messenger activity.');
+
+                // Consume any pending share rejection.
+                if (sharePromise) {
+                    sharePromise.catch(() => {});
+                }
+            } finally {
+                messengerButton.disabled = false;
+            }
+        });
+    }
+
+    // Other: use the device's native sharing or clipboard.
+    if (otherButton) {
+        otherButton.addEventListener('click', async function () {
             const selectedRows = getSelectedContacts();
 
             if (selectedRows.length === 0) {
@@ -800,63 +937,33 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            const firstLink = selectedRows[0].querySelector('.individual-whatsapp');
+            const message = messageBox.value.trim();
 
-            window.open(firstLink.href, '_blank', 'noopener');
+            if (!message) {
+                alert('Please enter your emergency message.');
+                return;
+            }
 
-        });
-
-    }
-
-    // Native sharing can show Messenger when it is installed and supported.
-
-    async function shareMessage() {
-
-        const selectedRows = getSelectedContacts();
-
-        if (selectedRows.length === 0) {
-            alert('Please select at least one trusted contact first.');
-            return;
-        }
-
-        const message = messageBox.value.trim();
-
-        if (!message) {
-            alert('Please enter your emergency message.');
-            return;
-        }
-
-        if (navigator.share) {
-
-            try {
-                await navigator.share({
-                    title: 'SafeRoute Emergency Message',
-                    text: message
-                });
-            } catch (error) {
-                if (error.name !== 'AbortError') {
-                    alert('Sharing could not be opened on this device.');
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'SafeRoute Emergency Message',
+                        text: message
+                    });
+                } catch (error) {
+                    if (error.name !== 'AbortError') {
+                        alert('Sharing could not be opened on this device.');
+                    }
+                }
+            } else {
+                try {
+                    await navigator.clipboard.writeText(message);
+                    alert('Message copied. Open your preferred messaging application and paste it.');
+                } catch (error) {
+                    alert('Please copy your message manually.');
                 }
             }
-
-        } else {
-
-            try {
-                await navigator.clipboard.writeText(message);
-                alert('Your emergency message has been copied. Open your preferred messaging application and paste it.');
-            } catch (error) {
-                alert('Please copy your message manually and share it through your preferred application.');
-            }
-
-        }
-    }
-
-    if (messengerButton) {
-        messengerButton.addEventListener('click', shareMessage);
-    }
-
-    if (otherButton) {
-        otherButton.addEventListener('click', shareMessage);
+        });
     }
 
     updateMessage();

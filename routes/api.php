@@ -24,11 +24,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/trusted-contacts/{id}', [TrustedContactController::class, 'show']);
 
     // Alert Log & Analytics APIs
-    Route::get('/alerts/analytics', [AlertController::class, 'analytics']);
-    Route::get('/alerts/timeline', [AlertController::class, 'timeline']);
-    Route::get('/alerts/{id}', [AlertController::class, 'show']);
-    Route::get('/alerts', [AlertController::class, 'index']);
-
+Route::post('/alerts', [AlertController::class, 'store']);
+Route::get('/alerts/analytics', [AlertController::class, 'analytics']);
+Route::get('/alerts/timeline', [AlertController::class, 'timeline']);
+Route::get('/alerts/{id}', [AlertController::class, 'show']);
+Route::get('/alerts', [AlertController::class, 'index']);
 
 // Trusted Contacts: update and delete
 Route::put('/trusted-contacts/{id}', [TrustedContactController::class, 'update']);

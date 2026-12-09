@@ -1,10 +1,12 @@
 <?php
+
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\TrustedContactWebController;
+use App\Http\Controllers\API\AlertController;
 
 // Public homepage
 Route::get('/', function () {
@@ -34,10 +36,12 @@ Route::middleware('guest')->group(function () {
 // Authenticated routes
 Route::middleware('auth')->group(function () {
 
+    // Dashboard
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
 
+    // Logout
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');
 
@@ -74,8 +78,32 @@ Route::middleware('auth')->group(function () {
     Route::put('/sos-preferences', [TrustedContactWebController::class, 'updatePreferences'])
         ->name('sos-preferences.update');
 
-      Route::get('/trip-planner', function () {
-    return view('trips.index');
-})->name('trips.index');  
+    // Trip Planner
+    Route::get('/trip-planner', function () {
+        return view('trips.index');
+    })->name('trips.index');
+
+/// Alert Log & Analytics — Admin only
+Route::middleware('admin')->group(function () {
+
+    Route::view('/alert-log', 'alerts.index')
+        ->name('alerts.index');
+
+    Route::get('/alert-log/data', [AlertController::class, 'adminIndex'])
+        ->name('alerts.data');
+
+    Route::get('/alert-log/analytics', [AlertController::class, 'adminAnalytics'])
+        ->name('alerts.analytics');
+
+    Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
+        ->name('alerts.timeline');
+
 });
+    Route::post('/sos-preferences/record-whatsapp', [AlertController::class, 'storeWhatsApp'])
+    ->name('sos-preferences.record-whatsapp');
+    Route::post('/sos-preferences/record-messenger', [AlertController::class, 'storeMessenger'])
+    ->name('sos-preferences.record-messenger');
+});
+
+// Additional safety routes
 require __DIR__.'/safety_web.php';

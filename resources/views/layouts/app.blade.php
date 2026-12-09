@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>@yield('title', 'SafeRoute')</title>
 
@@ -25,6 +26,7 @@
             color: #344b50;
         }
 
+        /* TOPBAR */
         .topbar {
             height: 70px;
             background: white;
@@ -35,7 +37,7 @@
             border-bottom: 1px solid #e8eeee;
             position: sticky;
             top: 0;
-            z-index: 100;
+            z-index: 300;
         }
 
         .menu-toggle {
@@ -66,20 +68,27 @@
             font-size: 14px;
         }
 
+        /* APP CONTAINER */
         .app-container {
             display: flex;
             min-height: calc(100vh - 70px);
+            align-items: flex-start;
         }
 
+        /* SIDEBAR */
         .sidebar {
             width: 250px;
             min-width: 250px;
+            height: calc(100vh - 70px);
+            position: sticky;
+            top: 70px;
             background: white;
-            padding: 25px 15px;
+            padding: 18px 15px;
             display: flex;
             flex-direction: column;
             border-right: 1px solid #e8eeee;
             transition: margin-left 0.3s ease;
+            overflow: hidden;
         }
 
         .sidebar-heading {
@@ -87,15 +96,40 @@
             font-size: 11px;
             font-weight: bold;
             letter-spacing: 1.2px;
-            padding: 5px 13px 15px;
+            padding: 5px 13px 12px;
+            flex-shrink: 0;
+        }
+
+        /* ONLY THIS SECTION SCROLLS */
+        .sidebar-nav {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: #cbdada transparent;
+            padding-right: 3px;
+        }
+
+        .sidebar-nav::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sidebar-nav::-webkit-scrollbar-thumb {
+            background: #cbdada;
+            border-radius: 10px;
+        }
+
+        .sidebar-nav::-webkit-scrollbar-track {
+            background: transparent;
         }
 
         .sidebar a {
             display: flex;
             align-items: center;
             gap: 13px;
-            padding: 13px 15px;
-            margin-bottom: 7px;
+            padding: 11px 13px;
+            margin-bottom: 5px;
             border-radius: 8px;
             color: #607579;
             text-decoration: none;
@@ -116,14 +150,18 @@
 
         .nav-icon {
             width: 22px;
+            min-width: 22px;
             text-align: center;
             font-size: 18px;
         }
 
+        /* LOGOUT STAYS AT THE BOTTOM */
         .sidebar-bottom {
-            margin-top: auto;
+            flex-shrink: 0;
+            margin-top: 10px;
             border-top: 1px solid #edf1f1;
-            padding-top: 15px;
+            padding-top: 10px;
+            background: white;
         }
 
         .logout-button {
@@ -134,7 +172,7 @@
             display: flex;
             align-items: center;
             gap: 13px;
-            padding: 13px 15px;
+            padding: 11px 13px;
             color: #bd5555;
             font-size: 14px;
             border-radius: 8px;
@@ -145,6 +183,7 @@
             background: #fff0f0;
         }
 
+        /* MAIN CONTENT */
         .main-content {
             flex: 1;
             min-width: 0;
@@ -152,6 +191,7 @@
             background: #F5F8F9;
         }
 
+        /* DESKTOP SIDEBAR TOGGLE */
         body.sidebar-hidden .sidebar {
             margin-left: -250px;
         }
@@ -160,7 +200,9 @@
             display: none;
         }
 
+        /* MOBILE RESPONSIVENESS */
         @media (max-width: 768px) {
+
             .topbar {
                 padding: 0 15px;
             }
@@ -170,8 +212,11 @@
                 top: 70px;
                 bottom: 0;
                 left: 0;
-                z-index: 200;
+                height: calc(100dvh - 70px);
                 width: 250px;
+                min-width: 250px;
+                z-index: 200;
+                margin-left: 0;
                 transition: transform 0.3s ease;
                 box-shadow: 5px 0 20px rgba(0,0,0,0.08);
             }
@@ -190,6 +235,7 @@
             }
 
             .main-content {
+                width: 100%;
                 padding: 22px 15px;
             }
         }
@@ -235,45 +281,62 @@
                     MAIN MENU
                 </div>
 
-                {{-- Dashboard --}}
-                <a href="{{ route('dashboard') }}"
-                   class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                    <span class="nav-icon">&#9635;</span>
-                    Dashboard
-                </a>
+                <nav class="sidebar-nav">
 
-                {{-- Trusted Contacts --}}
-                <a href="{{ route('trusted-contacts.index') }}"
-                   class="{{ request()->routeIs('trusted-contacts.*') ? 'active' : '' }}">
-                    <span class="nav-icon">&#9825;</span>
-                    Trusted Contacts
-                </a>
+                    {{-- Dashboard --}}
+                    <a href="{{ route('dashboard') }}"
+                       class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9635;</span>
+                        Dashboard
+                    </a>
 
-                {{-- SOS Preferences --}}
-                <a href="{{ route('sos-preferences.index') }}"
-                   class="{{ request()->routeIs('sos-preferences.*') ? 'active' : '' }}">
-                    <span class="nav-icon">&#9881;</span>
-                    SOS Preferences
-                </a>
-                {{-- Trip Planner --}}
-                <a href="{{ route('trips.index') }}"
-                class="{{ request()->routeIs('trips.*') ? 'active' : '' }}">
-    <span class="nav-icon">&#9992;</span>
-    Trip Planner
-</a>
+                    {{-- Trusted Contacts --}}
+                    <a href="{{ route('trusted-contacts.index') }}"
+                       class="{{ request()->routeIs('trusted-contacts.*') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9825;</span>
+                        Trusted Contacts
+                    </a>
 
-                <a href="{{ route('safety.report') }}"
-                   class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
-                    <span class="nav-icon">&#9873;</span>
-                    Report Unsafe Area
-                </a>
+                    {{-- SOS Preferences --}}
+                    <a href="{{ route('sos-preferences.index') }}"
+                       class="{{ request()->routeIs('sos-preferences.*') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9881;</span>
+                        SOS Preferences
+                    </a>
 
-                <a href="{{ route('safety.heatmap') }}"
-                   class="{{ request()->routeIs('safety.heatmap') ? 'active' : '' }}">
-                    <span class="nav-icon">&#9728;</span>
-                    Safety Heatmap
-                </a>
+                    {{-- Trip Planner --}}
+                    <a href="{{ route('trips.index') }}"
+                       class="{{ request()->routeIs('trips.*') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9992;</span>
+                        Trip Planner
+                    </a>
 
+                    {{-- Report Unsafe Area --}}
+                    <a href="{{ route('safety.report') }}"
+                       class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9873;</span>
+                        Report Unsafe Area
+                    </a>
+
+                    {{-- Safety Heatmap --}}
+                    <a href="{{ route('safety.heatmap') }}"
+                       class="{{ request()->routeIs('safety.heatmap') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9728;</span>
+                        Safety Heatmap
+                    </a>
+
+                    {{-- Alert Log & Analytics --}}
+                    @if(auth()->user()?->role === 'admin')
+                        <a href="{{ route('alerts.index') }}"
+                           class="{{ request()->routeIs('alerts.*') ? 'active' : '' }}">
+                            <span class="nav-icon">&#9776;</span>
+                            Alert Log & Analytics
+                        </a>
+                    @endif
+
+                </nav>
+
+                {{-- LOGOUT --}}
                 <div class="sidebar-bottom">
 
                     <form action="{{ route('logout') }}" method="POST">
@@ -311,6 +374,7 @@
 
         if (menuToggle) {
             menuToggle.addEventListener('click', function () {
+
                 document.body.classList.toggle('sidebar-hidden');
 
                 const isOpen =
@@ -322,7 +386,9 @@
 
         if (mobileOverlay && menuToggle) {
             mobileOverlay.addEventListener('click', function () {
+
                 document.body.classList.add('sidebar-hidden');
+
                 menuToggle.setAttribute('aria-expanded', 'false');
             });
         }

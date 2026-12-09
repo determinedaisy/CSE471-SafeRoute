@@ -144,9 +144,7 @@
             <div class="icon">&#9825;</div>
             <h3>Trusted Contacts</h3>
             <p>Manage the people who can be contacted during an emergency.</p>
-            <span class="dashboard-link">
-                Coming Soon
-            </span>
+            <span class="dashboard-link">Coming Soon</span>
         </div>
 
         {{-- SOS Preferences --}}
@@ -154,11 +152,8 @@
             <div class="icon">&#9881;</div>
             <h3>SOS Preferences</h3>
             <p>Customize your emergency message and choose alert recipients.</p>
-            <span class="dashboard-link">
-                Coming Soon
-            </span>
+            <span class="dashboard-link">Coming Soon</span>
         </div>
-
 
         {{-- Unsafe-Area Reporting --}}
         <div class="dashboard-card">
@@ -179,6 +174,18 @@
                 Open Heatmap &rarr;
             </a>
         </div>
+
+        @if(auth()->user()?->role === 'admin')
+    {{-- Alert Log & Analytics --}}
+    <div class="dashboard-card">
+        <div class="icon">&#9776;</div>
+        <h3>Alert Log & Analytics</h3>
+        <p>Review your SOS alert history, notification statuses, and safety analytics.</p>
+        <a href="{{ route('alerts.index') }}" class="dashboard-link">
+            View Alert Log &rarr;
+        </a>
+    </div>
+@endif
 
         {{-- Account Overview --}}
         <div class="dashboard-card">
