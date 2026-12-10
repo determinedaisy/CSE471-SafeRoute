@@ -274,6 +274,12 @@
                     Safety Heatmap
                 </a>
 
+                <a href="{{ route('safe-places.index') }}"
+                   class="{{ request()->routeIs('safe-places.*') ? 'active' : '' }}">
+                    <span class="nav-icon">&#9962;</span>
+                    Safe Places
+                </a>
+
                 <div class="sidebar-bottom">
 
                     <form action="{{ route('logout') }}" method="POST">

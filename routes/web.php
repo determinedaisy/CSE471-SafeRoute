@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\TrustedContactWebController;
+use App\Http\Controllers\API\SafePlaceController;
 
 // Public homepage
 Route::get('/', function () {
@@ -76,6 +77,15 @@ Route::middleware('auth')->group(function () {
 
       Route::get('/trip-planner', function () {
     return view('trips.index');
-})->name('trips.index');  
+})->name('trips.index');
+
+    // Safe Places Directory
+    Route::view('/safe-places', 'safe-places.index')->name('safe-places.index');
+    Route::prefix('safe-places/data')->group(function () {
+        Route::get('/', [SafePlaceController::class, 'index']);
+        Route::post('/', [SafePlaceController::class, 'store']);
+        Route::put('/{id}', [SafePlaceController::class, 'update']);
+        Route::delete('/{id}', [SafePlaceController::class, 'destroy']);
+    });
 });
 require __DIR__.'/safety_web.php';

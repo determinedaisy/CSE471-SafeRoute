@@ -180,6 +180,16 @@
             </a>
         </div>
 
+        {{-- Safe Places Directory --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9962;</div>
+            <h3>Safe Places Directory</h3>
+            <p>Find nearby verified police stations, hospitals, pharmacies, and help desks.</p>
+            <a href="{{ route('safe-places.index') }}" class="dashboard-link">
+                Browse Safe Places &rarr;
+            </a>
+        </div>
+
         {{-- Account Overview --}}
         <div class="dashboard-card">
             <div class="icon">&#9834;</div>

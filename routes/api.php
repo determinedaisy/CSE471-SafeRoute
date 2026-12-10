@@ -6,6 +6,7 @@ use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\TrustedContactController;
 use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\TripController;
+use App\Http\Controllers\API\SafePlaceController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -48,7 +49,16 @@ Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::cla
     Route::post('/routes/search', [TripController::class, 'findRoutes']);
     Route::post('/trips/start', [TripController::class, 'startTrip']);
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
+
+    // Safe Places Directory APIs (protected mutations)
+    Route::post('/safe-places', [SafePlaceController::class, 'store']);
+    Route::put('/safe-places/{id}', [SafePlaceController::class, 'update']);
+    Route::delete('/safe-places/{id}', [SafePlaceController::class, 'destroy']);
 });
+
+// Safe Places Directory APIs (public read)
+Route::get('/safe-places', [SafePlaceController::class, 'index']);
+Route::get('/safe-places/{id}', [SafePlaceController::class, 'show']);
 
 
 require __DIR__.'/safety_api.php';
