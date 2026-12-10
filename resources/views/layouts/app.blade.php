@@ -311,6 +311,13 @@
                         Trip Planner
                     </a>
 
+                    {{-- Trip History --}}
+                    <a href="{{ route('trips.history') }}"
+                       class="{{ request()->routeIs('trips.history') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9993;</span>
+                        Trip History
+                    </a>
+              
                     {{-- Report Unsafe Area --}}
                     <a href="{{ route('safety.report') }}"
                        class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">

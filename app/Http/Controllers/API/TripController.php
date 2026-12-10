@@ -192,4 +192,127 @@ class TripController extends Controller
             'data' => $trip
         ], 200);
     }
+
+
+   public function gethistory(Request $request)
+{
+    $request->validate([
+        'status' => 'nullable|string|max:50',
+        'travel_mode' => 'nullable|string|max:50',
+        'from_date' => 'nullable|date_format:Y-m-d',
+        'to_date' => 'nullable|date_format:Y-m-d',
+        'per_page' => 'nullable|integer|min:1|max:100',
+    ]);
+
+    if ($request->filled('from_date') &&
+        $request->filled('to_date') &&
+        $request->from_date > $request->to_date) {
+        return response()->json([
+            'message' => 'The ending date must not precede the starting date.',
+        ], 422);
+    }
+
+    $query = Trip::where('user_id', $request->user()->id);
+
+    if ($request->filled('status')) {
+        $query->where('status', $request->input('status'));
+    }
+
+    if ($request->filled('travel_mode')) {
+        $query->where('travel_mode', $request->input('travel_mode'));
+    }
+
+    if ($request->filled('from_date')) {
+        $query->whereDate('started_at', '>=', $request->input('from_date'));
+    }
+
+    if ($request->filled('to_date')) {
+        $query->whereDate('started_at', '<=', $request->input('to_date'));
+    }
+
+    $trips = $query
+        ->orderByDesc('started_at')
+        ->orderByDesc('id')
+        ->paginate($request->input('per_page') ?? 10)
+        ->withQueryString();
+
+    return response()->json([
+        'success' => true,
+        'trips' => $trips,
+    ], 200);
+} public function getStatistics(Request $request)
+{
+    $userId = $request->user()->id;
+
+    $totalTrips = Trip::where('user_id', $userId)->count();
+
+    $completedQuery = Trip::where('user_id', $userId)
+        ->where('status', 'completed');
+
+    $completedTrips = (clone $completedQuery)->count();
+
+    $totalDistance = (clone $completedQuery)
+        ->sum('distance_km');
+
+    $averageDistance = (clone $completedQuery)
+        ->avg('distance_km') ?? 0;
+
+    $totalDuration = (clone $completedQuery)
+        ->sum('estimated_duration_minutes');
+
+    $averageDuration = (clone $completedQuery)
+        ->avg('estimated_duration_minutes') ?? 0;
+
+    return response()->json([
+        'success' => true,
+        'statistics' => [
+            'total_trips' => $totalTrips,
+            'completed_trips' => $completedTrips,
+            'total_distance_km' => round($totalDistance, 2),
+            'average_distance_km' => round($averageDistance, 2),
+            'total_estimated_duration_minutes' => $totalDuration,
+            'average_estimated_duration_minutes' => round($averageDuration, 2),
+        ],
+    ], 200);
+}
+public function getFrequentRoutes(Request $request)
+{
+    $routes = Trip::where('user_id', $request->user()->id)
+        ->where('status', 'completed')
+        ->select('start_location', 'destination')
+        ->selectRaw('COUNT(*) as trip_count')
+        ->selectRaw('ROUND(AVG(distance_km), 2) as average_distance_km')
+        ->selectRaw('ROUND(AVG(estimated_duration_minutes), 2) as average_duration_minutes')
+        ->groupBy('start_location', 'destination')
+        ->orderByDesc('trip_count')
+        ->orderBy('start_location')
+        ->orderBy('destination')
+        ->limit(5)
+        ->get();
+
+    return response()->json([
+        'success' => true,
+        'frequent_routes' => $routes,
+    ], 200);
+}
+public function deleteTrip(Request $request, $id)
+{
+    $trip = Trip::where('user_id', $request->user()->id)
+        ->where('id', $id)
+        ->firstOrFail();
+
+    if ($trip->status !== 'completed') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Only completed trips can be deleted.',
+        ], 422);
+    }
+
+    $trip->delete();
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Trip deleted successfully.',
+    ], 200);
+}
 }

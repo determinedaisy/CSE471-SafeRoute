@@ -49,6 +49,16 @@ Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::cla
     Route::post('/routes/search', [TripController::class, 'findRoutes']);
     Route::post('/trips/start', [TripController::class, 'startTrip']);
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
+    Route::get('/trips/history', [TripController::class, 'gethistory']);
+
+    Route::get('/trips/statistics', [
+    TripController::class,
+    'getStatistics'
+]);
+Route::get('/trips/frequent-routes', [TripController::class, 'getFrequentRoutes']);
+
+Route::delete('/trips/{id}', [TripController::class, 'deleteTrip'])
+    ->whereNumber('id');
 });
 
 // AI Area Risk Summary APIs

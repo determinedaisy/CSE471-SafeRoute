@@ -41,7 +41,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
-
+   
     // Logout
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');
@@ -83,7 +83,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/trip-planner', function () {
         return view('trips.index');
     })->name('trips.index');
-
+     Route::get('/trip-history', function () {
+    return view('trips.history');
+})->name('trips.history');
 /// Alert Log & Analytics — Admin only
 Route::middleware('admin')->group(function () {
 
