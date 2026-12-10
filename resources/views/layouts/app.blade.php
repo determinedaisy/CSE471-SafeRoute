@@ -325,6 +325,13 @@
                         Safety Heatmap
                     </a>
 
+                    {{-- Area Risk Summary --}}
+                    <a href="{{ route('risk-summary.index') }}"
+                       class="{{ request()->routeIs('risk-summary.*') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9888;</span>
+                        Area Risk Summary
+                    </a>
+
                     {{-- Alert Log & Analytics --}}
                     @if(auth()->user()?->role === 'admin')
                         <a href="{{ route('alerts.index') }}"

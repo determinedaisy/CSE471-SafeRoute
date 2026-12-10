@@ -6,6 +6,7 @@ use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\TrustedContactController;
 use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\TripController;
+use App\Http\Controllers\API\AreaRiskSummaryController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -50,5 +51,8 @@ Route::post('/trusted-contacts/{id}/verify-code', [TrustedContactController::cla
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
 });
 
+// AI Area Risk Summary APIs
+Route::post('/risk-summary', [AreaRiskSummaryController::class, 'summarize'])->middleware('throttle:20,1');
+Route::get('/risk-summary/stats', [AreaRiskSummaryController::class, 'stats']);
 
 require __DIR__.'/safety_api.php';

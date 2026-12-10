@@ -187,6 +187,16 @@
     </div>
 @endif
 
+        {{-- AI Area Risk Summary --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9888;</div>
+            <h3>AI Area Risk Summary</h3>
+            <p>Get AI-powered safety summaries and incident breakdowns for any area.</p>
+            <a href="{{ route('risk-summary.index') }}" class="dashboard-link">
+                Analyze an Area &rarr;
+            </a>
+        </div>
+
         {{-- Account Overview --}}
         <div class="dashboard-card">
             <div class="icon">&#9834;</div>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\TrustedContactWebController;
 use App\Http\Controllers\API\AlertController;
+use App\Http\Controllers\API\AreaRiskSummaryController;
 
 // Public homepage
 Route::get('/', function () {
@@ -97,8 +98,14 @@ Route::middleware('admin')->group(function () {
 
     Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
         ->name('alerts.timeline');
-
 });
+
+    // AI Area Risk Summary
+    Route::view('/risk-summary', 'risk-summary.index')->name('risk-summary.index');
+    Route::prefix('risk-summary/data')->group(function () {
+        Route::post('/summarize', [AreaRiskSummaryController::class, 'summarize'])->middleware('throttle:20,1');
+        Route::get('/stats', [AreaRiskSummaryController::class, 'stats']);
+    });
     Route::post('/sos-preferences/record-whatsapp', [AlertController::class, 'storeWhatsApp'])
     ->name('sos-preferences.record-whatsapp');
     Route::post('/sos-preferences/record-messenger', [AlertController::class, 'storeMessenger'])
