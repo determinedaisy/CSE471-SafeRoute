@@ -317,7 +317,7 @@
                         <span class="nav-icon">&#9993;</span>
                         Trip History
                     </a>
-              
+
                     {{-- Report Unsafe Area --}}
                     <a href="{{ route('safety.report') }}"
                        class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
@@ -337,6 +337,13 @@
                        class="{{ request()->routeIs('risk-summary.*') ? 'active' : '' }}">
                         <span class="nav-icon">&#9888;</span>
                         Area Risk Summary
+                    </a>
+
+                    {{-- Safe Places --}}
+                    <a href="{{ route('safe-places.index') }}"
+                       class="{{ request()->routeIs('safe-places.*') ? 'active' : '' }}">
+                        <span class="nav-icon">&#9962;</span>
+                        Safe Places
                     </a>
 
                     {{-- Alert Log & Analytics --}}

@@ -6,8 +6,10 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\TrustedContactWebController;
+
 use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
+use App\Http\Controllers\API\SafePlaceController;
 
 // Public homepage
 Route::get('/', function () {
@@ -20,6 +22,7 @@ Route::get('/', function () {
 
 // Guest routes
 Route::middleware('guest')->group(function () {
+
     Route::get('/register', function () {
         return view('auth.register');
     })->name('register');
@@ -41,7 +44,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
-   
+
     // Logout
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');
@@ -83,35 +86,56 @@ Route::middleware('auth')->group(function () {
     Route::get('/trip-planner', function () {
         return view('trips.index');
     })->name('trips.index');
-     Route::get('/trip-history', function () {
-    return view('trips.history');
-})->name('trips.history');
-/// Alert Log & Analytics — Admin only
-Route::middleware('admin')->group(function () {
 
-    Route::view('/alert-log', 'alerts.index')
-        ->name('alerts.index');
+    // Trip History
+    Route::get('/trip-history', function () {
+        return view('trips.history');
+    })->name('trips.history');
 
-    Route::get('/alert-log/data', [AlertController::class, 'adminIndex'])
-        ->name('alerts.data');
+    // Safe Places Directory
+    Route::view('/safe-places', 'safe-places.index')
+        ->name('safe-places.index');
 
-    Route::get('/alert-log/analytics', [AlertController::class, 'adminAnalytics'])
-        ->name('alerts.analytics');
-
-    Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
-        ->name('alerts.timeline');
-});
+    Route::prefix('safe-places/data')->group(function () {
+        Route::get('/', [SafePlaceController::class, 'index']);
+        Route::post('/', [SafePlaceController::class, 'store']);
+        Route::put('/{id}', [SafePlaceController::class, 'update']);
+        Route::delete('/{id}', [SafePlaceController::class, 'destroy']);
+    });
 
     // AI Area Risk Summary
-    Route::view('/risk-summary', 'risk-summary.index')->name('risk-summary.index');
+    Route::view('/risk-summary', 'risk-summary.index')
+        ->name('risk-summary.index');
+
     Route::prefix('risk-summary/data')->group(function () {
-        Route::post('/summarize', [AreaRiskSummaryController::class, 'summarize'])->middleware('throttle:20,1');
+        Route::post('/summarize', [AreaRiskSummaryController::class, 'summarize'])
+            ->middleware('throttle:20,1');
+
         Route::get('/stats', [AreaRiskSummaryController::class, 'stats']);
     });
+
+    // Alert Log & Analytics — Admin only
+    Route::middleware('admin')->group(function () {
+
+        Route::view('/alert-log', 'alerts.index')
+            ->name('alerts.index');
+
+        Route::get('/alert-log/data', [AlertController::class, 'adminIndex'])
+            ->name('alerts.data');
+
+        Route::get('/alert-log/analytics', [AlertController::class, 'adminAnalytics'])
+            ->name('alerts.analytics');
+
+        Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
+            ->name('alerts.timeline');
+    });
+
+    // Record platform alerts
     Route::post('/sos-preferences/record-whatsapp', [AlertController::class, 'storeWhatsApp'])
-    ->name('sos-preferences.record-whatsapp');
+        ->name('sos-preferences.record-whatsapp');
+
     Route::post('/sos-preferences/record-messenger', [AlertController::class, 'storeMessenger'])
-    ->name('sos-preferences.record-messenger');
+        ->name('sos-preferences.record-messenger');
 });
 
 // Additional safety routes

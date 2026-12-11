@@ -45,6 +45,10 @@ class DatabaseSeeder extends Seeder
             );
         }
         // Seed sample Alert Log records.
+// Seed sample Alert Log records.
 $this->call(AlertLogSeeder::class);
+
+// Seed sample Safe Places.
+$this->call(SafePlaceSeeder::class);
     }
 }

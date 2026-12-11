@@ -175,17 +175,17 @@
             </a>
         </div>
 
+        {{-- Alert Log & Analytics --}}
         @if(auth()->user()?->role === 'admin')
-    {{-- Alert Log & Analytics --}}
-    <div class="dashboard-card">
-        <div class="icon">&#9776;</div>
-        <h3>Alert Log & Analytics</h3>
-        <p>Review your SOS alert history, notification statuses, and safety analytics.</p>
-        <a href="{{ route('alerts.index') }}" class="dashboard-link">
-            View Alert Log &rarr;
-        </a>
-    </div>
-@endif
+            <div class="dashboard-card">
+                <div class="icon">&#9776;</div>
+                <h3>Alert Log & Analytics</h3>
+                <p>Review SOS alert history, notification records, and safety analytics.</p>
+                <a href="{{ route('alerts.index') }}" class="dashboard-link">
+                    View Alert Log &rarr;
+                </a>
+            </div>
+        @endif
 
         {{-- AI Area Risk Summary --}}
         <div class="dashboard-card">
@@ -194,6 +194,16 @@
             <p>Get AI-powered safety summaries and incident breakdowns for any area.</p>
             <a href="{{ route('risk-summary.index') }}" class="dashboard-link">
                 Analyze an Area &rarr;
+            </a>
+        </div>
+
+        {{-- Safe Places Directory --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9962;</div>
+            <h3>Safe Places Directory</h3>
+            <p>Find nearby verified police stations, hospitals, pharmacies, and help desks.</p>
+            <a href="{{ route('safe-places.index') }}" class="dashboard-link">
+                Browse Safe Places &rarr;
             </a>
         </div>
 
