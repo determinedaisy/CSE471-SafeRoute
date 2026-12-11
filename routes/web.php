@@ -108,7 +108,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/trip-history', function () {
         return view('trips.history');
     })->name('trips.history');
+    // Commuter SOS Alert History
+    Route::view('/my-alerts', 'alerts.my-alerts')
+        ->name('my-alerts.index');
 
+    Route::get('/my-alerts/data', [AlertController::class, 'index'])
+        ->name('my-alerts.data');
     // Safe Places Directory
     Route::view('/safe-places', 'safe-places.index')
         ->name('safe-places.index');

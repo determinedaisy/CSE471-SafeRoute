@@ -908,7 +908,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    async function prepareMessages(platform, button) {
+    async function prepareMessages(platform, button, whatsappWindow = null) {
         const contactIds = getSelectedContactIds();
         const message = messageBox.value.trim();
 
@@ -946,6 +946,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 platform
             );
 
+            if (platform === 'whatsapp' && whatsappWindow) {
+                const firstContact = result.acknowledgement_links[0];
+                const cleanPhone = String(firstContact.recipient).replace(/\D/g, '');
+
+                const whatsappUrl = 'https://wa.me/' + cleanPhone +
+                    '?text=' + encodeURIComponent(firstContact.message);
+
+                whatsappWindow.location.href = whatsappUrl;
+            }
+
             alert(
                 'SOS alert recorded. Personalized messages are ready for ' +
                 result.acknowledgement_links.length +
@@ -953,6 +963,10 @@ document.addEventListener('DOMContentLoaded', function () {
             );
 
         } catch (error) {
+            if (whatsappWindow && !whatsappWindow.closed) {
+                whatsappWindow.close();
+            }
+
             alert(error.message || 'Could not prepare the messages.');
         } finally {
             button.disabled = false;
@@ -981,10 +995,26 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (whatsappButton) {
-        whatsappButton.addEventListener('click', function () {
-            prepareMessages('whatsapp', whatsappButton);
-        });
-    }
+    whatsappButton.addEventListener('click', function () {
+        const contactIds = getSelectedContactIds();
+        const message = messageBox.value.trim();
+
+        if (contactIds.length === 0) {
+            alert('Please select at least one verified trusted contact.');
+            return;
+        }
+
+        if (!message) {
+            alert('Please enter your emergency message.');
+            return;
+        }
+
+        // Reserve the WhatsApp tab before the asynchronous request.
+        const whatsappWindow = window.open('about:blank', '_blank');
+
+        prepareMessages('whatsapp', whatsappButton, whatsappWindow);
+    });
+}
 
     if (messengerButton) {
         messengerButton.addEventListener('click', function () {
@@ -992,26 +1022,37 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    if (otherButton) {
-        otherButton.addEventListener('click', async function () {
-            const message = messageBox.value.trim();
 
-            if (!message) {
-                alert('Please enter your emergency message.');
-                return;
-            }
+if (otherButton) {
+    otherButton.addEventListener('click', async function () {
+        const message = messageBox.value.trim();
 
-            try {
-                await navigator.clipboard.writeText(message);
-                alert(
-                    'Message copied. This generic message does not create ' +
-                    'an SOS notification or include a contact-specific acknowledgement link.'
-                );
-            } catch (error) {
-                alert('Clipboard access is unavailable.');
+        if (!message) {
+            alert('Please enter your emergency message.');
+            return;
+        }
+
+        if (!navigator.share) {
+            alert(
+                'Your browser does not support the sharing menu. ' +
+                'Please use Copy message instead.'
+            );
+            return;
+        }
+
+        try {
+            await navigator.share({
+                title: 'SafeRoute SOS Alert',
+                text: message
+            });
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                alert('Unable to open the sharing menu.');
             }
-        });
-    }
+        }
+    });
+}
+
 
     updateMessage();
     updateRecipients();

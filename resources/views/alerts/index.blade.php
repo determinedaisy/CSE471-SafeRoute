@@ -5,7 +5,7 @@
 @push('styles')
 <style>
     .alert-page {
-        max-width: 1200px;
+        max-width: 1400px;
         margin: 0 auto;
         padding: 28px 30px 50px;
         color: #263b40;
@@ -209,7 +209,7 @@
     .history-table {
         width: 100%;
         border-collapse: collapse;
-        min-width: 850px;
+        min-width: 1100px;
     }
 
     .history-table th {
@@ -262,11 +262,6 @@
         white-space: nowrap;
     }
 
-    .status-badge.acknowledged {
-        background: #e4f5eb;
-        color: #25804c;
-    }
-
     .status-badge.failed {
         background: #fdeaea;
         color: #b43e3e;
@@ -287,7 +282,7 @@
     .contact-item small {
         display: block;
         color: #91a0a3;
-        margin-top: 2px;
+        margin-top: 3px;
     }
 
     .muted {
@@ -311,9 +306,6 @@
         margin-top: 18px;
         color: #829195;
         font-size: 12px;
-        display: flex;
-        align-items: center;
-        gap: 7px;
     }
 
     @media (max-width: 1000px) {
@@ -365,7 +357,7 @@
     <div class="alert-header">
         <div>
             <h1>Alert Log & Analytics</h1>
-            <p>Review your safety alerts and trusted contact responses.</p>
+            <p>Review SOS alerts across SafeRoute users and trusted contact responses.</p>
         </div>
 
         <button class="refresh-btn" id="refreshBtn" type="button">
@@ -373,7 +365,6 @@
         </button>
     </div>
 
-    <!-- Summary cards -->
     <div class="stats-grid">
 
         <div class="stat-card">
@@ -402,7 +393,6 @@
 
     </div>
 
-    <!-- Charts -->
     <div class="content-grid">
 
         <div class="panel">
@@ -425,7 +415,7 @@
                 <div class="response-icon">◷</div>
                 <div class="response-value" id="responseDetail">—</div>
                 <div class="response-description">
-                    Average time between notification being sent
+                    Average time between an SOS alert being triggered
                     and a contact acknowledging it.
                 </div>
             </div>
@@ -433,7 +423,6 @@
 
     </div>
 
-    <!-- Alert history -->
     <div class="panel history-panel">
 
         <div class="panel-heading">
@@ -447,16 +436,18 @@
                     <tr>
                         <th>Alert Type</th>
                         <th>Date & Time</th>
+                        <th>Commuter</th>
                         <th>Location</th>
                         <th>Notified Contacts</th>
                         <th>Notification Status</th>
-                        <th>Acknowledged</th>
+                        <th>Handoff Time</th>
+                        <th>Contact Acknowledgement</th>
                     </tr>
                 </thead>
 
                 <tbody id="historyBody">
                     <tr>
-                        <td colspan="6" class="loading-state">
+                        <td colspan="8" class="loading-state">
                             Loading alert history...
                         </td>
                     </tr>
@@ -465,7 +456,7 @@
         </div>
 
         <div class="privacy-note">
-            🔒 Your alert history is private and visible only to your account.
+            This administrative page displays alert records across SafeRoute users.
         </div>
 
     </div>
@@ -612,38 +603,37 @@ document.addEventListener('DOMContentLoaded', function () {
         }).join('');
     }
 
+    function renderContacts(notifications) {
+        if (!notifications || notifications.length === 0) {
+            return '<span class="muted">No contacts recorded</span>';
+        }
 
-function renderContacts(notifications) {
-    if (!notifications || notifications.length === 0) {
-        return '<span class="muted">No contacts recorded</span>';
-    }
+        return `
+            <div class="contact-list">
+                ${notifications.map(notification => {
+                    const contact = notification.trusted_contact;
 
-    return `
-        <div class="contact-list">
-            ${notifications.map(notification => {
-                const contact = notification.trusted_contact;
+                    if (contact) {
+                        return `
+                            <div class="contact-item">
+                                <strong>${escapeHtml(contact.name || 'Unknown contact')}</strong>
+                                <small>${escapeHtml(contact.phone || '')}</small>
+                            </div>
+                        `;
+                    }
 
-                if (contact) {
                     return `
                         <div class="contact-item">
-                            <strong>${escapeHtml(contact.name || 'Unknown contact')}</strong>
-                            <small>${escapeHtml(contact.phone || '')}</small>
+                            <strong>${escapeHtml(notification.recipient || 'Recipient not confirmed')}</strong>
+                            <small>${escapeHtml(notification.type || '')}</small>
                         </div>
                     `;
-                }
+                }).join('')}
+            </div>
+        `;
+    }
 
-                return `
-                    <div class="contact-item">
-                        <strong>${escapeHtml(notification.recipient || 'Recipient not confirmed')}</strong>
-                        <small>${escapeHtml(notification.type || '')}</small>
-                    </div>
-                `;
-            }).join('')}
-        </div>
-    `;
-}
-
-
+    // Notification status is independent of contact acknowledgement.
     function renderNotificationStatus(notifications) {
         if (!notifications || notifications.length === 0) {
             return '<span class="muted">No notifications</span>';
@@ -651,17 +641,12 @@ function renderContacts(notifications) {
 
         return notifications.map(notification => {
             const status = String(notification.status || 'unknown').toLowerCase();
-            const acknowledged = Boolean(notification.acknowledged_at);
 
-            const label = acknowledged
-                ? 'Acknowledged'
-                : status.charAt(0).toUpperCase() + status.slice(1);
+            const cssClass = status === 'failed'
+                ? 'failed'
+                : '';
 
-            const cssClass = acknowledged
-                ? 'acknowledged'
-                : status === 'failed'
-                    ? 'failed'
-                    : '';
+            const label = status.charAt(0).toUpperCase() + status.slice(1);
 
             return `
                 <div style="margin-bottom:6px">
@@ -673,17 +658,51 @@ function renderContacts(notifications) {
         }).join('');
     }
 
+    // Shows the actual contact response and its timestamp.
     function renderAcknowledgements(notifications) {
         if (!notifications || notifications.length === 0) {
             return '<span class="muted">—</span>';
         }
 
         return notifications.map(notification => {
+            const response = notification.acknowledgement_response;
+
+            const responseLabels = {
+                received: 'Received',
+                responding: 'Responding',
+                unable_to_help: 'Unable to help'
+            };
+
+            const responseLabel = response
+                ? responseLabels[response] || response
+                : 'Not acknowledged';
+
             return `
-                <div style="margin-bottom:8px">
+                <div style="margin-bottom:10px">
+                    <strong>${escapeHtml(responseLabel)}</strong>
+
                     ${notification.acknowledged_at
-                        ? escapeHtml(formatDate(notification.acknowledged_at))
-                        : '<span class="muted">Not acknowledged</span>'}
+                        ? `<small style="display:block;color:#829195;margin-top:3px">
+                            ${escapeHtml(formatDate(notification.acknowledged_at))}
+                           </small>`
+                        : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Shows handoff information separately.
+    function renderHandoff(notifications) {
+        if (!notifications || notifications.length === 0) {
+            return '<span class="muted">—</span>';
+        }
+
+        return notifications.map(notification => {
+            return `
+                <div style="margin-bottom:10px">
+                    ${notification.handed_off_at
+                        ? escapeHtml(formatDate(notification.handed_off_at))
+                        : '<span class="muted">Not recorded</span>'}
                 </div>
             `;
         }).join('');
@@ -695,7 +714,7 @@ function renderContacts(notifications) {
         if (!alerts || alerts.length === 0) {
             historyBody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="empty-state">
+                    <td colspan="8" class="empty-state">
                         No alerts have been recorded yet.
                     </td>
                 </tr>
@@ -717,6 +736,10 @@ function renderContacts(notifications) {
                     Number(alert.longitude).toFixed(5)
                 : 'Location not shared';
 
+            const commuter = alert.user
+                ? (alert.user.name || alert.user.email || 'Unknown user')
+                : 'Unknown user';
+
             const notifications = alert.notifications || [];
 
             return `
@@ -729,11 +752,15 @@ function renderContacts(notifications) {
 
                     <td>${escapeHtml(formatDate(alert.triggered_at))}</td>
 
+                    <td>${escapeHtml(commuter)}</td>
+
                     <td>${escapeHtml(location)}</td>
 
                     <td>${renderContacts(notifications)}</td>
 
                     <td>${renderNotificationStatus(notifications)}</td>
+
+                    <td>${renderHandoff(notifications)}</td>
 
                     <td>${renderAcknowledgements(notifications)}</td>
                 </tr>
@@ -747,7 +774,9 @@ function renderContacts(notifications) {
 
         historyBody.innerHTML = `
             <tr>
-                <td colspan="6" class="loading-state">Loading alert history...</td>
+                <td colspan="8" class="loading-state">
+                    Loading alert history...
+                </td>
             </tr>
         `;
 
@@ -767,7 +796,7 @@ function renderContacts(notifications) {
 
             historyBody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="error-state">
+                    <td colspan="8" class="error-state">
                         ${escapeHtml(error.message)}
                     </td>
                 </tr>

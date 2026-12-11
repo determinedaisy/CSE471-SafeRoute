@@ -104,6 +104,30 @@ class AcknowledgementControllerTest extends TestCase
         ]);
     }
 
+    public function test_commuter_alert_history_shows_contact_acknowledgement(): void
+    {
+        [$token, $alert, $notification] = $this->createAcknowledgement();
+
+        // Contact submits a response.
+        $this->post(route('notifications.acknowledge.store', $token), [
+            'response' => 'received',
+        ])->assertOk();
+
+        // The commuter checks their alert history.
+        $response = $this->actingAs(User::find($alert->user_id))
+            ->getJson(route('my-alerts.data'))
+            ->assertOk()
+            ->assertJsonPath(
+                'alerts.0.notifications.0.acknowledgement_response',
+                'received'
+            );
+
+        // Confirm the acknowledgement timestamp is included.
+        $this->assertNotNull(
+            $response->json('alerts.0.notifications.0.acknowledged_at')
+        );
+    }
+
     public function test_invalid_acknowledgement_token_returns_404(): void
     {
         $this->get(route(

@@ -346,6 +346,14 @@
                         Safe Places
                     </a>
 
+                    {{-- My Alert History --}}
+                    @if(auth()->user()?->role !== 'admin')
+                        <a href="{{ route('my-alerts.index') }}"
+                           class="{{ request()->routeIs('my-alerts.*') ? 'active' : '' }}">
+                            <span class="nav-icon">&#128203;</span>
+                            My Alert History
+                        </a>
+                    @endif
                     {{-- Alert Log & Analytics --}}
                     @if(auth()->user()?->role === 'admin')
                         <a href="{{ route('alerts.index') }}"
