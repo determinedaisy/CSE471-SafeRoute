@@ -144,7 +144,9 @@
             <div class="icon">&#9825;</div>
             <h3>Trusted Contacts</h3>
             <p>Manage the people who can be contacted during an emergency.</p>
-            <span class="dashboard-link">Coming Soon</span>
+               <a href="{{ route('trusted-contacts.index') }}" class="dashboard-link">
+    Choose whom to contact &rarr;
+</a>
         </div>
 
         {{-- SOS Preferences --}}
@@ -152,7 +154,9 @@
             <div class="icon">&#9881;</div>
             <h3>SOS Preferences</h3>
             <p>Customize your emergency message and choose alert recipients.</p>
-            <span class="dashboard-link">Coming Soon</span>
+       <a href="{{ route('sos-preferences.index') }}" class="dashboard-link">
+    Configure Preferences &rarr;
+</a>
         </div>
 
         {{-- Unsafe-Area Reporting --}}

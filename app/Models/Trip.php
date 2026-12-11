@@ -29,7 +29,7 @@ class Trip extends Model
         'ended_at' => 'datetime',
     ];
 
-    public function user()
+    public function user()  #one user may have many trips 
     {
         return $this->belongsTo(User::class);
     }
