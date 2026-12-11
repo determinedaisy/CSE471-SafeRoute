@@ -200,7 +200,7 @@ public function test_analytics_returns_user_alert_counts_and_average_response_ti
         ->assertJsonPath('analytics.total_alerts', 2)
         ->assertJsonPath('analytics.sos_alerts', 1)
         ->assertJsonPath('analytics.missed_checkins', 1)
-        ->assertJsonPath('analytics.average_response_time_seconds', 120);
+        ->assertJsonPath('analytics.average_response_time_seconds', 7200);
 }
 
 public function test_timeline_returns_daily_alert_counts_for_authenticated_user(): void

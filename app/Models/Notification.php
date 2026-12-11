@@ -18,12 +18,23 @@ class Notification extends Model
         'status',
         'sent_at',
         'acknowledged_at',
+        'acknowledgement_token_hash',
+        'acknowledgement_response',
+        'handed_off_at',
     ];
 
-    protected $casts = [
-        'sent_at' => 'datetime',
-        'acknowledged_at' => 'datetime',
+    protected $hidden = [
+        'acknowledgement_token_hash',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'sent_at' => 'datetime',
+            'acknowledged_at' => 'datetime',
+            'handed_off_at' => 'datetime',
+        ];
+    }
 
     public function sosAlert(): BelongsTo
     {

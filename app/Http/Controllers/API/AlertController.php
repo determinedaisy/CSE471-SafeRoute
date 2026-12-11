@@ -31,44 +31,70 @@ class AlertController extends Controller
             $message = 'This is an SOS alert. I may need assistance. Please contact me.';
         }
 
-        $alert = DB::transaction(function () use ($user, $validated, $message) {
+        [$alert, $acknowledgementLinks] = DB::transaction(
+            function () use ($user, $validated, $message) {
 
-            $alert = SosAlert::create([
-                'user_id' => $user->id,
-                'alert_type' => 'sos',
-                'latitude' => $validated['latitude'] ?? null,
-                'longitude' => $validated['longitude'] ?? null,
-                'message' => $message,
-                'status' => 'active',
-                'triggered_at' => now(),
-            ]);
-
-            $contacts = $user->trustedContacts()
-                ->where('is_selected_for_sos', true)
-                ->whereNotNull('phone_verified_at')
-                ->orderBy('priority_order')
-                ->orderBy('id')
-                ->get();
-
-            foreach ($contacts as $contact) {
-                Notification::create([
+                $alert = SosAlert::create([
                     'user_id' => $user->id,
-                    'sos_alert_id' => $alert->id,
-                    'trusted_contact_id' => $contact->id,
-                    'type' => 'sms',
-                    'recipient' => $contact->phone,
+                    'alert_type' => 'sos',
+                    'latitude' => $validated['latitude'] ?? null,
+                    'longitude' => $validated['longitude'] ?? null,
                     'message' => $message,
-                    'status' => 'pending',
+                    'status' => 'active',
+                    'triggered_at' => now(),
                 ]);
-            }
 
-            return $alert;
+                $contacts = $user->trustedContacts()
+                    ->where('is_selected_for_sos', true)
+                    ->whereNotNull('phone_verified_at')
+                    ->orderBy('priority_order')
+                    ->orderBy('id')
+                    ->get();
+
+                $links = [];
+
+                foreach ($contacts as $contact) {
+                    $acknowledgement = $this->createAcknowledgementDetails();
+
+                    $personalizedMessage = $message
+                        . "\n\nPlease confirm that you received this SOS alert:\n"
+                        . $acknowledgement['url'];
+
+                    Notification::create([
+                        'user_id' => $user->id,
+                        'sos_alert_id' => $alert->id,
+                        'trusted_contact_id' => $contact->id,
+                        'type' => 'sms',
+                        'recipient' => $contact->phone,
+                        'message' => $personalizedMessage,
+                        'status' => 'pending',
+                        'acknowledgement_token_hash' => $acknowledgement['hash'],
+                    ]);
+
+                    $links[] = [
+                        'contact_id' => $contact->id,
+                        'contact_name' => $contact->name,
+                        'recipient' => $contact->phone,
+                        'message' => $personalizedMessage,
+                        'acknowledgement_url' => $acknowledgement['url'],
+                    ];
+                }
+
+                return [$alert, $links];
+            }
+        );
+
+        $alert->load('notifications.trustedContact');
+
+        $alert->notifications->each(function ($notification) {
+            $notification->makeHidden('acknowledgement_token_hash');
         });
 
         return response()->json([
             'message' => 'SOS alert recorded successfully. Notification delivery is not configured.',
-            'alert' => $alert->load('notifications.trustedContact'),
-            'notifications_created' => $alert->notifications()->count(),
+            'alert' => $alert,
+            'notifications_created' => $alert->notifications->count(),
+            'acknowledgement_links' => $acknowledgementLinks,
         ], 201);
     }
 
@@ -138,12 +164,12 @@ class AlertController extends Controller
         $driver = DB::connection()->getDriverName();
 
         $responseExpression = $driver === 'sqlite'
-            ? '(julianday(notifications.acknowledged_at) - julianday(notifications.sent_at)) * 86400'
-            : 'TIMESTAMPDIFF(SECOND, notifications.sent_at, notifications.acknowledged_at)';
+            ? '(julianday(notifications.acknowledged_at) - julianday(sos_alerts.triggered_at)) * 86400'
+            : 'TIMESTAMPDIFF(SECOND, sos_alerts.triggered_at, notifications.acknowledged_at)';
 
         $averageResponseTime = DB::table('notifications')
             ->join('sos_alerts', 'notifications.sos_alert_id', '=', 'sos_alerts.id')
-            ->whereNotNull('notifications.sent_at')
+            ->where('sos_alerts.alert_type', 'sos')
             ->whereNotNull('notifications.acknowledged_at')
             ->selectRaw("AVG($responseExpression) as average_seconds")
             ->value('average_seconds');
@@ -179,7 +205,6 @@ class AlertController extends Controller
         ], 200);
     }
 
-
     /**
      * Retrieve alert summary statistics.
      */
@@ -200,13 +225,13 @@ class AlertController extends Controller
         $driver = DB::connection()->getDriverName();
 
         $responseExpression = $driver === 'sqlite'
-            ? '(julianday(notifications.acknowledged_at) - julianday(notifications.sent_at)) * 86400'
-            : 'TIMESTAMPDIFF(SECOND, notifications.sent_at, notifications.acknowledged_at)';
+            ? '(julianday(notifications.acknowledged_at) - julianday(sos_alerts.triggered_at)) * 86400'
+            : 'TIMESTAMPDIFF(SECOND, sos_alerts.triggered_at, notifications.acknowledged_at)';
 
         $averageResponseTime = DB::table('notifications')
             ->join('sos_alerts', 'notifications.sos_alert_id', '=', 'sos_alerts.id')
             ->where('sos_alerts.user_id', $userId)
-            ->whereNotNull('notifications.sent_at')
+            ->where('sos_alerts.alert_type', 'sos')
             ->whereNotNull('notifications.acknowledged_at')
             ->selectRaw("AVG($responseExpression) as average_seconds")
             ->value('average_seconds');
@@ -242,17 +267,22 @@ class AlertController extends Controller
     }
 
     /**
-     * Record one WhatsApp SOS alert with a notification
-     * for every selected, verified contact.
+     * Record one WhatsApp SOS alert.
      */
     public function storeWhatsApp(Request $request)
     {
         return $this->recordPlatformAlert($request, 'whatsapp');
     }
+    /**
+ * Record one SMS SOS alert.
+ */
+public function storeSms(Request $request)
+{
+    return $this->recordPlatformAlert($request, 'sms');
+}
 
     /**
-     * Record one Messenger SOS alert with a notification
-     * for every selected, verified contact.
+     * Record one Messenger SOS alert.
      */
     public function storeMessenger(Request $request)
     {
@@ -283,43 +313,77 @@ class AlertController extends Controller
             ->orderBy('id')
             ->get();
 
-        // Reject the request if any submitted contact is unavailable.
         if ($contacts->count() !== count($validated['contact_ids'])) {
             return response()->json([
                 'message' => 'One or more selected contacts are unavailable, unverified, or not selected for SOS.',
             ], 422);
         }
 
-        $alert = DB::transaction(function () use ($user, $contacts, $validated, $platform) {
+        [$alert, $acknowledgementLinks] = DB::transaction(
+            function () use ($user, $contacts, $validated, $platform) {
 
-            // Exactly one SOS alert for this button action.
-            $alert = SosAlert::create([
-                'user_id' => $user->id,
-                'alert_type' => 'sos',
-                'message' => $validated['message'],
-                'status' => 'active',
-                'triggered_at' => now(),
-            ]);
-
-            // One notification record per selected contact.
-            foreach ($contacts as $contact) {
-                $alert->notifications()->create([
+                $alert = SosAlert::create([
                     'user_id' => $user->id,
-                    'trusted_contact_id' => $contact->id,
-                    'type' => $platform,
-                    'recipient' => $contact->phone,
+                    'alert_type' => 'sos',
                     'message' => $validated['message'],
-                    'status' => 'pending',
+                    'status' => 'active',
+                    'triggered_at' => now(),
                 ]);
-            }
 
-            return $alert;
-        });
+                $links = [];
+
+                foreach ($contacts as $contact) {
+                    $acknowledgement = $this->createAcknowledgementDetails();
+
+                    $personalizedMessage = $validated['message']
+                        . "\n\nPlease confirm that you received this SOS alert:\n"
+                        . $acknowledgement['url'];
+
+                    $alert->notifications()->create([
+                        'user_id' => $user->id,
+                        'trusted_contact_id' => $contact->id,
+                        'type' => $platform,
+                        'recipient' => $contact->phone,
+                        'message' => $personalizedMessage,
+                        'status' => 'pending',
+                        'acknowledgement_token_hash' => $acknowledgement['hash'],
+                    ]);
+
+                    $links[] = [
+                        'contact_id' => $contact->id,
+                        'contact_name' => $contact->name,
+                        'recipient' => $contact->phone,
+                        'message' => $personalizedMessage,
+                        'acknowledgement_url' => $acknowledgement['url'],
+                    ];
+                }
+
+                return [$alert, $links];
+            }
+        );
 
         return response()->json([
-            'message' => ucfirst($platform) . ' SOS activity recorded. Message delivery is not confirmed.',
+            'message' => ucfirst($platform)
+                . ' SOS activity recorded. Message delivery is not confirmed.',
             'alert_id' => $alert->id,
-            'notifications_created' => $alert->notifications()->count(),
+            'notifications_created' => count($acknowledgementLinks),
+            'acknowledgement_links' => $acknowledgementLinks,
         ], 201);
+    }
+
+    /**
+     * Generate a unique acknowledgement token.
+     * Only the token hash is stored in the database.
+     */
+    private function createAcknowledgementDetails(): array
+    {
+        $token = bin2hex(random_bytes(32));
+
+        return [
+            'hash' => hash('sha256', $token),
+            'url' => route('notifications.acknowledge.show', [
+                'token' => $token,
+            ]),
+        ];
     }
 }

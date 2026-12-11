@@ -10,6 +10,7 @@ use App\Http\Controllers\TrustedContactWebController;
 use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
+use App\Http\Controllers\AcknowledgementController;
 
 // Public homepage
 Route::get('/', function () {
@@ -19,6 +20,22 @@ Route::get('/', function () {
 
     return view('home');
 })->name('home');
+
+// Public SOS acknowledgement routes
+Route::get(
+    '/acknowledge/{token}',
+    [AcknowledgementController::class, 'show']
+)
+    ->where('token', '[A-Fa-f0-9]{64}')
+    ->name('notifications.acknowledge.show');
+
+Route::post(
+    '/acknowledge/{token}',
+    [AcknowledgementController::class, 'store']
+)
+    ->where('token', '[A-Fa-f0-9]{64}')
+    ->middleware('throttle:10,1')
+    ->name('notifications.acknowledge.store');
 
 // Guest routes
 Route::middleware('guest')->group(function () {
@@ -131,6 +148,8 @@ Route::middleware('auth')->group(function () {
     });
 
     // Record platform alerts
+    Route::post('/sos-preferences/record-sms', [AlertController::class, 'storeSms'])
+    ->name('sos-preferences.record-sms');
     Route::post('/sos-preferences/record-whatsapp', [AlertController::class, 'storeWhatsApp'])
         ->name('sos-preferences.record-whatsapp');
 
