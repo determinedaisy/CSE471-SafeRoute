@@ -295,7 +295,7 @@ public function getFrequentRoutes(Request $request)
         'frequent_routes' => $routes,
     ], 200);
 }
-public function deleteTrip(Request $request, $id)
+public function deleteTrip(Request $request, int $id)
 {
     $trip = Trip::where('user_id', $request->user()->id)
         ->where('id', $id)

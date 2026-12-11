@@ -23,6 +23,7 @@ public function store(Request $request)
     if (Auth::attempt($credentials)) {
         $request->session()->regenerate();
 
+        /** @var \App\Models\User&\Laravel\Sanctum\HasApiTokens $user */
         $user = Auth::user();
 
         // Create a Sanctum token for API requests
@@ -44,6 +45,7 @@ public function store(Request $request)
     
 public function destroy(Request $request)
 {
+    /** @var \App\Models\User&\Laravel\Sanctum\HasApiTokens $user */
     $user = Auth::user();
 
     if ($user) {
