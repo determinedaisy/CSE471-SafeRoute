@@ -731,10 +731,28 @@ document.addEventListener('DOMContentLoaded', function () {
                     .replaceAll('_', ' ')
                     .toUpperCase();
 
-            const location = alert.latitude !== null && alert.longitude !== null
-                ? Number(alert.latitude).toFixed(5) + ', ' +
-                    Number(alert.longitude).toFixed(5)
-                : 'Location not shared';
+           const lat = Number(alert.latitude);
+const lng = Number(alert.longitude);
+
+const hasLocation =
+    alert.latitude != null &&
+    alert.longitude != null &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180;
+
+const location = hasLocation
+    ? `<a href="https://www.google.com/maps?q=${lat},${lng}"
+          target="_blank"
+          rel="noopener noreferrer"
+          style="color:#087f83;font-weight:600">
+          View Location ↗
+       </a>
+       <small style="display:block;color:#829195;margin-top:5px">
+           ${lat.toFixed(5)}, ${lng.toFixed(5)}
+       </small>`
+    : '<span class="muted">Location not shared</span>';
 
             const commuter = alert.user
                 ? (alert.user.name || alert.user.email || 'Unknown user')
@@ -754,7 +772,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     <td>${escapeHtml(commuter)}</td>
 
-                    <td>${escapeHtml(location)}</td>
+                   <td>${location}</td>
 
                     <td>${renderContacts(notifications)}</td>
 

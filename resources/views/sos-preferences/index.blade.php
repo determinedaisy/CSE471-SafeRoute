@@ -454,6 +454,13 @@
 
             </div>
 
+            <div class="sos-warning" style="background:#f0f8f7;color:#29464b;">
+                <label><input type="checkbox" id="include-sos-location" checked>
+                    Include my current location in SOS messages and the admin alert log
+                </label>
+                <p id="sos-location-status" role="status" aria-live="polite" style="margin:8px 0 0;">Location will be requested when you prepare a message.</p>
+            </div>
+
             {{-- MAIN SEND BUTTON --}}
 
             <button
@@ -615,7 +622,7 @@
                     <a
                         class="sos-small-link individual-sms"
                         data-phone="{{ $cleanPhone }}"
-                        href="sms:{{ $cleanPhone }}?body={{ rawurlencode($sosMessage) }}"
+                        href="#sos-message-results"
                     >
                         SMS
                     </a>
@@ -623,9 +630,7 @@
                     <a
                         class="sos-small-link individual-whatsapp"
                         data-phone="{{ $cleanPhone }}"
-                        href="https://wa.me/{{ $cleanPhone }}?text={{ rawurlencode($sosMessage) }}"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href="#sos-message-results"
                     >
                         WhatsApp
                     </a>
@@ -672,6 +677,35 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!messageBox) return;
 
+    const includeLocation = document.getElementById('include-sos-location');
+    const locationStatus = document.getElementById('sos-location-status');
+    let preparing = false;
+
+    function captureLocation() {
+        if (!includeLocation.checked) {
+            locationStatus.textContent = 'Location sharing is off.';
+            return Promise.resolve({latitude: null, longitude: null});
+        }
+        locationStatus.textContent = 'Requesting your current location...';
+        return new Promise(resolve => {
+            const unavailable = () => {
+                locationStatus.textContent = 'Location unavailable. You can still send your SOS.';
+                resolve({latitude: null, longitude: null});
+            };
+            if (!navigator.geolocation) return unavailable();
+            navigator.geolocation.getCurrentPosition(position => {
+                if (!includeLocation.checked) {
+                    locationStatus.textContent = 'Location sharing is off.';
+                    resolve({latitude: null, longitude: null});
+                    return;
+                }
+                locationStatus.textContent = 'Location captured (approximate accuracy: ' +
+                    Math.round(position.coords.accuracy) + ' m).';
+                resolve({latitude: position.coords.latitude, longitude: position.coords.longitude});
+            }, unavailable, {enableHighAccuracy: true, timeout: 8000, maximumAge: 0});
+        });
+    }
+
     const endpoints = {
         sms: @json(route('sos-preferences.record-sms')),
         whatsapp: @json(route('sos-preferences.record-whatsapp')),
@@ -698,16 +732,7 @@ document.addEventListener('DOMContentLoaded', function () {
             characterCount.textContent = message.length;
         }
 
-        // Update the existing individual links.
-        document.querySelectorAll('.individual-sms').forEach(link => {
-            link.href = 'sms:' + link.dataset.phone +
-                '?body=' + encodeURIComponent(message);
-        });
 
-        document.querySelectorAll('.individual-whatsapp').forEach(link => {
-            link.href = 'https://wa.me/' + link.dataset.phone +
-                '?text=' + encodeURIComponent(message);
-        });
     }
 
     function updateRecipients() {
@@ -747,7 +772,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return token.getAttribute('content');
     }
 
-    async function recordSosAlert(platform, contactIds, message) {
+    async function recordSosAlert(platform, contactIds, message, location) {
         const response = await fetch(endpoints[platform], {
             method: 'POST',
             headers: {
@@ -758,7 +783,9 @@ document.addEventListener('DOMContentLoaded', function () {
             credentials: 'same-origin',
             body: JSON.stringify({
                 contact_ids: contactIds,
-                message: message
+                message: message,
+                latitude: location.latitude,
+                longitude: location.longitude
             })
         });
 
@@ -908,8 +935,9 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    async function prepareMessages(platform, button, whatsappWindow = null) {
-        const contactIds = getSelectedContactIds();
+    async function prepareMessages(platform, button, whatsappWindow = null, individualIds = null) {
+        if (preparing) { if (whatsappWindow) whatsappWindow.close(); return; }
+        const contactIds = individualIds ?? getSelectedContactIds();
         const message = messageBox.value.trim();
 
         if (contactIds.length === 0) {
@@ -922,16 +950,19 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        preparing = true;
         button.disabled = true;
 
         const originalText = button.textContent;
         button.textContent = 'Preparing messages...';
 
         try {
+            const location = await captureLocation();
             const result = await recordSosAlert(
                 platform,
                 contactIds,
-                message
+                message,
+                location
             );
 
             if (
@@ -969,8 +1000,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
             alert(error.message || 'Could not prepare the messages.');
         } finally {
+            preparing = false;
             button.disabled = false;
             button.textContent = originalText;
+            updateRecipients();
         }
     }
 
@@ -996,6 +1029,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (whatsappButton) {
     whatsappButton.addEventListener('click', function () {
+        if (preparing) return;
         const contactIds = getSelectedContactIds();
         const message = messageBox.value.trim();
 
@@ -1025,34 +1059,43 @@ document.addEventListener('DOMContentLoaded', function () {
 
 if (otherButton) {
     otherButton.addEventListener('click', async function () {
+        if (preparing) return;
         const message = messageBox.value.trim();
-
-        if (!message) {
-            alert('Please enter your emergency message.');
-            return;
-        }
-
-        if (!navigator.share) {
-            alert(
-                'Your browser does not support the sharing menu. ' +
-                'Please use Copy message instead.'
-            );
-            return;
-        }
-
+        if (!message) { alert('Please enter your emergency message.'); return; }
+        preparing = true;
+        otherButton.disabled = true;
         try {
-            await navigator.share({
-                title: 'SafeRoute SOS Alert',
-                text: message
-            });
-        } catch (error) {
-            if (error.name !== 'AbortError') {
-                alert('Unable to open the sharing menu.');
-            }
-        }
+            const location = await captureLocation();
+            const text = location.latitude !== null && location.longitude !== null
+                ? message + '\n\nMy location at the time of the SOS alert:\nhttps://www.google.com/maps?q=' + location.latitude + ',' + location.longitude
+                : message;
+            resultsList.replaceChildren();
+            const note = document.createElement('p');
+            note.textContent = 'Generic sharing is not recorded in the alert log. Use SMS, WhatsApp or Messenger for recorded alerts.';
+            resultsList.appendChild(note);
+            if (navigator.share) resultsList.appendChild(createActionButton('Open sharing menu', async () => {
+                try { await navigator.share({title: 'SafeRoute SOS Alert', text}); }
+                catch (error) { if (error.name !== 'AbortError') alert('Unable to open the sharing menu.'); }
+            }));
+            resultsList.appendChild(createActionButton('Copy message', async () => {
+                try { await navigator.clipboard.writeText(text); alert('Message copied.'); }
+                catch (error) { alert('Clipboard access is unavailable.'); }
+            }));
+            resultsContainer.style.display = 'block';
+        } finally { preparing = false; otherButton.disabled = false; }
     });
 }
 
+
+    document.querySelectorAll('.individual-sms, .individual-whatsapp').forEach(link => {
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            const id = link.closest('.sos-recipient').dataset.recipientId;
+            if (!getSelectedContactIds().includes(id)) return;
+            const platform = link.classList.contains('individual-sms') ? 'sms' : 'whatsapp';
+            prepareMessages(platform, link, null, [id]);
+        });
+    });
 
     updateMessage();
     updateRecipients();

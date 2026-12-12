@@ -301,9 +301,17 @@ public function storeSms(Request $request)
             'contact_ids' => ['required', 'array', 'min:1'],
             'contact_ids.*' => ['required', 'integer', 'distinct'],
             'message' => ['required', 'string', 'max:2000'],
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
         ]);
 
         $user = $request->user();
+        $latitude = $validated['latitude'] ?? null;
+        $longitude = $validated['longitude'] ?? null;
+        $message = $validated['message'];
+        if ($latitude !== null && $longitude !== null) {
+            $message .= "\n\nMy location at the time of the SOS alert:\nhttps://www.google.com/maps?q={$latitude},{$longitude}";
+        }
 
         $contacts = $user->trustedContacts()
             ->whereIn('id', $validated['contact_ids'])
@@ -320,12 +328,14 @@ public function storeSms(Request $request)
         }
 
         [$alert, $acknowledgementLinks] = DB::transaction(
-            function () use ($user, $contacts, $validated, $platform) {
+            function () use ($user, $contacts, $message, $latitude, $longitude, $platform) {
 
                 $alert = SosAlert::create([
                     'user_id' => $user->id,
                     'alert_type' => 'sos',
-                    'message' => $validated['message'],
+                    'latitude' => $latitude,
+                    'longitude' => $longitude,
+                    'message' => $message,
                     'status' => 'active',
                     'triggered_at' => now(),
                 ]);
@@ -335,7 +345,7 @@ public function storeSms(Request $request)
                 foreach ($contacts as $contact) {
                     $acknowledgement = $this->createAcknowledgementDetails();
 
-                    $personalizedMessage = $validated['message']
+                    $personalizedMessage = $message
                         . "\n\nPlease confirm that you received this SOS alert:\n"
                         . $acknowledgement['url'];
 
