@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('content')
@@ -233,7 +232,7 @@
     }
 </style>
 
-<div class="th-page">
+<div class="th-page" id="thPage" data-api-token="{{ session('api_token') }}">
 
     <h1>Trip History &amp; Statistics</h1>
 
@@ -302,11 +301,10 @@
 
                 <select id="modeFilter">
                     <option value="">All modes</option>
-                    <option value="DRIVE">Driving</option>
-                    <option value="WALK">Walking</option>
-                    <option value="BICYCLE">Cycling</option>
-                    <option value="TRANSIT">Transit</option>
-                    <option value="TWO_WHEELER">Two-wheeler</option>
+                    <option value="car">Car</option>
+                    <option value="walking">Walking</option>
+                    <option value="bus">Bus</option>
+                    <option value="cng">CNG</option>
                 </select>
             </div>
 
@@ -402,7 +400,7 @@
 
 document.addEventListener('DOMContentLoaded', function () {
 
-    const token = {!! json_encode(session('api_token')) !!};
+    const token = document.getElementById('thPage').dataset.apiToken;
 
     let currentPage = 1;
     let lastPage = 1;

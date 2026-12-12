@@ -11,7 +11,7 @@ use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
 use App\Http\Controllers\AcknowledgementController;
-
+use App\Http\Controllers\Api\AdminTripController;
 // Public homepage
 Route::get('/', function () {
     if (Auth::check()) {
@@ -150,6 +150,13 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
             ->name('alerts.timeline');
+           // Admin Trip Statistics
+    Route::view('/admin/trip-statistics', 'admin.trip-statistics')
+        ->name('admin.trip-statistics');
+
+    Route::get('/admin/trip-statistics/data', [
+        AdminTripController::class, 'getStatistics'
+    ])->name('admin.trip-statistics.data');
     });
 
     // Record platform alerts

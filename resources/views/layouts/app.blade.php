@@ -304,19 +304,34 @@
                         SOS Preferences
                     </a>
 
-                    {{-- Trip Planner --}}
-                    <a href="{{ route('trips.index') }}"
-                       class="{{ request()->routeIs('trips.*') ? 'active' : '' }}">
-                        <span class="nav-icon">&#9992;</span>
-                        Trip Planner
-                    </a>
 
-                    {{-- Trip History --}}
-                    <a href="{{ route('trips.history') }}"
-                       class="{{ request()->routeIs('trips.history') ? 'active' : '' }}">
-                        <span class="nav-icon">&#9993;</span>
-                        Trip History
-                    </a>
+    @if(auth()->user()->role === 'admin')
+
+        <a href="{{ route('admin.trip-statistics') }}"
+           class="nav-link {{ request()->routeIs('admin.trip-statistics') ? 'active' : '' }}">
+            <span class="nav-icon">▥</span>
+            <span>Trip Statistics</span>
+        </a>
+
+    @else
+
+        <a href="{{ route('trips.index') }}"
+           class="nav-link {{ request()->routeIs('trips.index') ? 'active' : '' }}">
+            <span class="nav-icon">✈</span>
+            <span>Trip Planner</span>
+        </a>
+
+        <a href="{{ route('trips.history') }}"
+           class="nav-link {{ request()->routeIs('trips.history') ? 'active' : '' }}">
+            <span class="nav-icon">✉</span>
+            <span>Trip History</span>
+        </a>
+
+    @endif
+
+
+
+                    
 
                     {{-- Report Unsafe Area --}}
                     <a href="{{ route('safety.report') }}"

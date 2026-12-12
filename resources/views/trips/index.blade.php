@@ -348,7 +348,7 @@
 
 <script>
 const API = '/api';
-const apiToken = @json(session('api_token'));
+const apiToken = document.getElementById('thPage').dataset.apiToken;
 
 let tripMap = null;
 let startMarker = null;

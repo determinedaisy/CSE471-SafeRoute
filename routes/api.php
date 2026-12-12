@@ -9,6 +9,7 @@ use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\TripController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
+use App\Http\Controllers\Api\AdminTripController;
 
 // Authentication
 Route::post('/register', [AuthController::class, 'register']);
@@ -21,7 +22,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', function (Request $request) {
         return response()->json($request->user());
     });
-
+    // Admin Trip Statistics
+Route::middleware('admin')->prefix('admin')->group(function () {
+    Route::get('/trip-statistics', [
+        AdminTripController::class, 'getStatistics'
+    ]);
+});
     // Trusted Contacts APIs
     Route::post('/trusted-contacts', [TrustedContactController::class, 'store']);
     Route::get('/trusted-contacts', [TrustedContactController::class, 'index']);
@@ -62,6 +68,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/safe-places/{id}', [SafePlaceController::class, 'update']);
     Route::delete('/safe-places/{id}', [SafePlaceController::class, 'destroy']);
 });
+
+
+
 
 // AI Area Risk Summary APIs
 Route::post('/risk-summary', [AreaRiskSummaryController::class, 'summarize'])
