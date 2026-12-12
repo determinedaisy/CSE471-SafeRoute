@@ -7,7 +7,8 @@ use App\Models\Trip;
 use App\Models\SavedRoute;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 class TripController extends Controller
 {
     public function saveRoute(Request $request)
@@ -139,17 +140,40 @@ class TripController extends Controller
         ], 200);
     }
 
-    public function startTrip(Request $request)
-    {
-        $data = $request->validate([
-            'start_location' => 'required|string|max:255',
-            'destination' => 'required|string|max:255',
-            'travel_mode' => 'required|in:walking,bus,cng,car',
-            'distance_km' => 'required|numeric|min:0|max:99999999.99',
-            'estimated_duration_minutes' => 'required|integer|min:1|max:10080',
-        ]);
 
-        $data['user_id'] = $request->user()->id;
+public function startTrip(Request $request)
+{
+    $data = $request->validate([
+        'start_location' => 'required|string|max:255',
+        'destination' => 'required|string|max:255',
+        'travel_mode' => 'required|in:walking,bus,cng,car',
+        'distance_km' => 'required|numeric|min:0|max:99999999.99',
+        'estimated_duration_minutes' => 'required|integer|min:1|max:10080',
+    ]);
+
+    $userId = $request->user()->id;
+
+    return DB::transaction(function () use ($data, $userId) {
+
+        // Prevent simultaneous trip creation by the same user.
+        User::whereKey($userId)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $activeTrip = Trip::where('user_id', $userId)
+            ->where('status', 'active')
+            ->latest('started_at')
+            ->first();
+
+        if ($activeTrip) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Complete your active trip before starting another.',
+                'active_trip' => $activeTrip,
+            ], 409);
+        }
+
+        $data['user_id'] = $userId;
         $data['started_at'] = now();
 
         $data['expected_arrival'] = now()->addMinutes(
@@ -161,10 +185,26 @@ class TripController extends Controller
         $trip = Trip::create($data);
 
         return response()->json([
+            'success' => true,
             'message' => 'Trip started successfully',
-            'data' => $trip
+            'data' => $trip,
         ], 201);
-    }
+
+    });
+}
+    public function getActiveTrip(Request $request)
+{
+    $trip = Trip::where('user_id', $request->user()->id)
+        ->where('status', 'active')
+        ->orderByDesc('started_at')
+        ->orderByDesc('id')
+        ->first();
+
+    return response()->json([
+        'success' => true,
+        'data' => $trip,
+    ], 200);
+}
 
     public function completeTrip(Request $request,int $id)
     {

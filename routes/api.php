@@ -55,7 +55,8 @@ Route::middleware('admin')->prefix('admin')->group(function () {
     Route::post('/routes/search', [TripController::class, 'findRoutes']);
     Route::post('/trips/start', [TripController::class, 'startTrip']);
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
-
+    Route::get('/trips/active', [TripController::class, 'getActiveTrip'
+]);
     // Trip History & Statistics
     Route::get('/trips/history', [TripController::class, 'gethistory']);
     Route::get('/trips/statistics', [TripController::class, 'getStatistics']);

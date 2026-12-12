@@ -261,7 +261,7 @@
 
 @section('content')
 
-<div class="trip-page">
+<div class="trip-page" id="tripPage" data-api-token="{{ session('api_token') }}">
     <main class="trip-main">
         <div class="trip-header">
             <h1>Plan a Trip</h1>
@@ -335,7 +335,7 @@
             <section class="trip-panel">
                 <h2>Active Trip</h2>
                 <div id="activeTrip">
-                    <p class="empty-state">No trip started in this session.</p>
+                    <p class="empty-state">Checking active trip status...</p>
                 </div>
             </section>
         </div>
@@ -348,7 +348,7 @@
 
 <script>
 const API = '/api';
-const apiToken = document.getElementById('thPage').dataset.apiToken;
+const apiToken = document.getElementById('tripPage').dataset.apiToken;
 
 let tripMap = null;
 let startMarker = null;
@@ -362,6 +362,9 @@ let selectedPlaces = {
 
 let selectedRoute = null;
 let activeTripId = null;
+let activeStatusKnown = false;
+let tripMutation = false;
+let statusVersion = 0;
 
 const messageBox = document.getElementById('tripMessage');
 const routeResults = document.getElementById('routeResults');
@@ -758,6 +761,7 @@ function renderRoutes(routes) {
                 .addEventListener('click', saveRoute);
             document.getElementById('startSelectedTrip')
                 .addEventListener('click', startTrip);
+            updateStartButton();
         };
 
         card.addEventListener('click', chooseRoute);
@@ -814,7 +818,14 @@ async function saveRoute() {
 // =====================================
 
 async function startTrip() {
-    if (!selectedRoute) return;
+    if (!selectedRoute || tripMutation) return;
+    if (!activeStatusKnown || activeTripId !== null) {
+        showMessage('Check or complete your active trip before starting another.', 'error');
+        return;
+    }
+    tripMutation = true;
+    statusVersion++;
+    updateStartButton();
 
     try {
         const data = await apiRequest('/trips/start', {
@@ -837,6 +848,9 @@ async function startTrip() {
 
     } catch (error) {
         showMessage(error.message, 'error');
+    } finally {
+        tripMutation = false;
+        await loadActiveTrip();
     }
 }
 
@@ -872,30 +886,28 @@ function renderActiveTrip(trip) {
 }
 
 async function completeTrip() {
-    if (!activeTripId) return;
+    if (!activeTripId || tripMutation) return;
+    if (!confirm('Complete your current trip?')) return;
+
+    const id = activeTripId;
+    tripMutation = true;
+    statusVersion++;
+    updateStartButton();
+    const button = document.getElementById('completeTripButton');
+    if (button) button.disabled = true;
 
     try {
-        const data = await apiRequest(
-            '/trips/' + activeTripId + '/complete',
-            {
-                method: 'PATCH',
-                body: JSON.stringify({})
-            }
-        );
-
-        activeTrip.innerHTML = `
-            <div class="trip-status">Trip completed successfully.</div>
-            <p>Actual duration:
-                ${escapeHtml(data.actual_duration_minutes)} minutes
-            </p>
-        `;
-
+        await apiRequest('/trips/' + id + '/complete', {
+            method: 'PATCH',
+            body: JSON.stringify({})
+        });
         activeTripId = null;
-
         showMessage('Trip completed successfully.');
-
     } catch (error) {
         showMessage(error.message, 'error');
+    } finally {
+        tripMutation = false;
+        await loadActiveTrip();
     }
 }
 
@@ -946,16 +958,59 @@ async function loadSavedRoutes() {
 }
 
 // =====================================
+// ACTIVE TRIP SYNCHRONIZATION
+// =====================================
+
+function updateStartButton() {
+    const button = document.getElementById('startSelectedTrip');
+    if (!button) return;
+    button.disabled = tripMutation || !activeStatusKnown || activeTripId !== null;
+    button.textContent = tripMutation ? 'Please wait...' :
+        !activeStatusKnown ? 'Checking Trip Status' :
+        activeTripId !== null ? 'Trip Already Active' : 'Start Trip';
+}
+
+async function loadActiveTrip() {
+    if (tripMutation) return;
+    const version = ++statusVersion;
+    activeStatusKnown = false;
+    updateStartButton();
+    try {
+        const data = await apiRequest('/trips/active', { cache: 'no-store' });
+        if (version !== statusVersion) return;
+        if (!data.success || !Object.prototype.hasOwnProperty.call(data, 'data')) {
+            throw new Error('Invalid active trip response.');
+        }
+        activeStatusKnown = true;
+        if (data.data) {
+            renderActiveTrip(data.data);
+        } else {
+            activeTripId = null;
+            activeTrip.innerHTML = '<p class="empty-state">No active trip.</p>';
+        }
+    } catch (error) {
+        if (version !== statusVersion) return;
+        activeTrip.textContent = 'Unable to verify active trip status. Refresh to retry.';
+        showMessage(error.message, 'error');
+    } finally {
+        if (version === statusVersion) updateStartButton();
+    }
+}
+
+// =====================================
 // INITIALIZE
 // =====================================
 
 if (!apiToken) {
-    showMessage(
-        'Authentication token missing. Please log in again.',
-        'error'
-    );
+    showMessage('Authentication token missing. Please log in again.', 'error');
+    activeTrip.textContent = 'Please log in again.';
 } else {
     loadSavedRoutes();
+    loadActiveTrip();
+    window.addEventListener('focus', loadActiveTrip);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) loadActiveTrip();
+    });
 }
 </script>
 
