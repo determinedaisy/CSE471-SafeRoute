@@ -27,7 +27,6 @@
         <div class="sf-tabs">
             <button type="button" class="sf-tab on" data-tab="file">File</button>
             <button type="button" class="sf-tab" data-tab="mine">My reports</button>
-            <button type="button" class="sf-tab" data-tab="verify">Verify</button>
         </div>
 
         {{-- FILE / EDIT --}}
@@ -78,12 +77,6 @@
             <ul class="sf-list" id="mineList"></ul>
         </div>
 
-        {{-- COMMUNITY VERIFICATION --}}
-        <div id="tab-verify" style="display:none">
-            <p class="sf-empty" style="margin-top:0">Reports from other people stay pending until the community confirms them.</p>
-            <ul class="sf-list" id="verifyList"></ul>
-            <div class="sf-msg" id="verifyMsg"></div>
-        </div>
     </div>
 </div>
 @endsection
@@ -294,10 +287,10 @@
         try {
             if (editingId) {
                 await api('/reports/' + editingId, { method: 'PUT', body: body });
-                say($('msg'), 'Report updated. It is pending verification again.', 'ok');
+                say($('msg'), 'Report updated. It is waiting for admin approval again.', 'ok');
             } else {
                 await api('/reports', { method: 'POST', body: body });
-                say($('msg'), 'Report submitted. It is pending community verification.', 'ok');
+                say($('msg'), 'Report submitted. It is waiting for admin approval before it appears on the heatmap.', 'ok');
             }
             resetForm();
             loadMine();
@@ -346,7 +339,7 @@
         if (!mine.length) { $('mineList').innerHTML = '<li class="sf-empty">You have not filed any reports yet.</li>'; return; }
         $('mineList').innerHTML = mine.map((r) =>
             '<li class="sf-item" data-id="' + r.id + '">' +
-            '<span class="sf-status ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+            '<span class="sf-status ' + esc(r.status) + '">' + esc(r.status === 'verified' ? 'approved' : r.status) + '</span>' +
             '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
             '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
             '<div class="row"><button type="button" data-act="edit">Edit</button>' +
@@ -386,48 +379,11 @@
         }
     });
 
-    // ---------- community verification ----------
-    let pendingList = [];
-
-    async function loadPending() {
-        try {
-            pendingList = await api('/reports/pending');
-        } catch (e) {
-            $('verifyList').innerHTML = '<li class="sf-empty">' + esc(e.message) + '</li>';
-            return;
-        }
-        if (!pendingList.length) { $('verifyList').innerHTML = '<li class="sf-empty">Nothing waiting for verification.</li>'; return; }
-        $('verifyList').innerHTML = pendingList.map((r) =>
-            '<li class="sf-item" data-id="' + r.id + '">' +
-            '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
-            '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
-            '<div class="row"><button type="button" class="good" data-vote="confirmed">Confirm</button>' +
-            '<button type="button" class="danger" data-vote="rejected">Reject</button></div></li>'
-        ).join('');
-    }
-
-    $('verifyList').addEventListener('click', async (e) => {
-        const li = e.target.closest('.sf-item');
-        if (!li) return;
-        const r = pendingList.find((x) => String(x.id) === li.dataset.id);
-        if (!r) return;
-        const vote = e.target.dataset.vote;
-        if (!vote) { map.setView([parseFloat(r.latitude), parseFloat(r.longitude)], 17); return; }
-        try {
-            const res = await api('/reports/' + r.id + '/verify', { method: 'POST', body: { status: vote } });
-            say($('verifyMsg'), 'Vote recorded. Report is now ' + res.report_status + '.', 'ok');
-            loadPending();
-        } catch (err) {
-            say($('verifyMsg'), err.message, 'err');
-        }
-    });
-
     // ---------- tabs ----------
     function showTab(name) {
-        ['file', 'mine', 'verify'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
+        ['file', 'mine'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
         document.querySelectorAll('.sf-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
         if (name === 'mine') loadMine();
-        if (name === 'verify') loadPending();
     }
     document.querySelectorAll('.sf-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
