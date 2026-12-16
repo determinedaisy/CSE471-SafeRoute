@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Trusted Contacts | SafeRoute')
@@ -242,6 +241,7 @@
 
     .tc-contact-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-top: 14px;
         padding-top: 12px;
@@ -488,6 +488,53 @@
         </div>
     @endif
 
+    @if(session('telegram_link'))
+        @php
+            $tgLink = session('telegram_link');
+            $tgText = 'Hi! Please tap this link and press START so you get my SafeRoute SOS alerts on Telegram: ' . $tgLink;
+        @endphp
+        <div class="tc-alert tc-alert-success">
+            <strong>Telegram link for {{ session('telegram_link_contact') }} created!</strong>
+
+            <p style="margin: 8px 0;">
+                Send this link to your trusted contact. They tap it and press
+                <b>Start</b> in Telegram to receive your SOS alerts. Valid for 24 hours.
+            </p>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <input
+                    type="text"
+                    id="telegramLink"
+                    value="{{ $tgLink }}"
+                    readonly
+                    onclick="this.select()"
+                    style="flex:1; min-width:200px; padding:10px; border:1px solid #cbdada; border-radius:6px;"
+                >
+
+                <button
+                    type="button"
+                    class="tc-btn tc-btn-edit"
+                    onclick="copyTelegramLink()">
+                    Copy Link
+                </button>
+
+                <a
+                    class="tc-btn tc-btn-edit"
+                    target="_blank"
+                    rel="noopener"
+                    href="https://wa.me/{{ session('telegram_link_phone') }}?text={{ rawurlencode($tgText) }}">
+                    Send via WhatsApp
+                </a>
+
+                <a
+                    class="tc-btn tc-btn-edit"
+                    href="sms:+{{ session('telegram_link_phone') }}?body={{ rawurlencode($tgText) }}">
+                    Send via SMS
+                </a>
+            </div>
+        </div>
+    @endif
+
     @if($errors->any())
         <div class="tc-alert tc-alert-error">
             Please check the following:
@@ -615,6 +662,19 @@
                                         onclick="toggleContactEdit({{ $contact->id }})">
                                         Edit contact
                                     </button>
+                                    @if($contact->phone_verified_at)
+                                        @if($contact->telegram_chat_id)
+                                            <span class="tc-btn" style="background:#e6f6f6;color:#087f83;cursor:default;">✅ Telegram connected</span>
+                                        @endif
+                                        <form
+                                            action="{{ route('trusted-contacts.telegram-link', $contact->id) }}"
+                                            method="POST">
+                                            @csrf
+                                            <button type="submit" class="tc-btn tc-btn-primary">
+                                                {{ $contact->telegram_chat_id ? 'Re-link Telegram' : 'Connect Telegram' }}
+                                            </button>
+                                        </form>
+                                    @endif
 
                                     <form
                                         action="{{ route('trusted-contacts.destroy', $contact->id) }}"
@@ -950,6 +1010,24 @@
 {{-- PAGE JAVASCRIPT --}}
 
 <script>
+    function copyTelegramLink() {
+        const input = document.getElementById('telegramLink');
+
+        if (!input) {
+            return;
+        }
+
+        navigator.clipboard.writeText(input.value)
+            .then(() => {
+                alert('Telegram link copied!');
+            })
+            .catch(() => {
+                input.select();
+                document.execCommand('copy');
+                alert('Telegram link copied!');
+            });
+    }
+
     function toggleContactEdit(id) {
         const panel = document.getElementById('edit-' + id);
 

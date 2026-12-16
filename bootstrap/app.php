@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
     $middleware->alias([
         'admin' => AdminMiddleware::class,
+        $middleware->statefulApi(),
+        $middleware->trustProxies(at: '*')
     ]);
 })
     ->withExceptions(function (Exceptions $exceptions): void {

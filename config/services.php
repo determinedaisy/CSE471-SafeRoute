@@ -26,6 +26,7 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        'public_url' => env('PUBLIC_URL'),
     ],
 
     'slack' => [
@@ -47,4 +48,12 @@ return [
     'key' => env('GOOGLE_MAPS_API_KEY'),
     'browser_key' => env('GOOGLE_MAPS_BROWSER_KEY'),
 ],
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+    ],
+        'sos' => [
+        'escalation_minutes' => env('SOS_ESCALATION_MINUTES', 2),
+    ],
+    
 ];

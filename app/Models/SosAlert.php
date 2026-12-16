@@ -18,11 +18,15 @@ class SosAlert extends Model
         'status',
         'triggered_at',
         'resolved_at',
+        'escalation_count',
+        'last_escalated_at',
     ];
 
     protected $casts = [
         'triggered_at' => 'datetime',
         'resolved_at' => 'datetime',
+        'last_escalated_at' => 'datetime',
+        'escalation_count' => 'integer',
     ];
 
     public function user(): BelongsTo
@@ -33,5 +37,9 @@ class SosAlert extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(Notification::class);
+    }
+        public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
     }
 }

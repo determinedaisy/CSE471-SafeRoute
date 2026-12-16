@@ -9,6 +9,8 @@ use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\TripController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
+use App\Http\Controllers\API\SosController;
+use App\Http\Controllers\API\AcknowledgementApiController;
 use App\Http\Controllers\Api\AdminTripController;
 
 // Authentication
@@ -22,12 +24,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', function (Request $request) {
         return response()->json($request->user());
     });
+
     // Admin Trip Statistics
-Route::middleware('admin')->prefix('admin')->group(function () {
-    Route::get('/trip-statistics', [
-        AdminTripController::class, 'getStatistics'
-    ]);
-});
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::get('/trip-statistics', [
+            AdminTripController::class, 'getStatistics'
+        ]);
+    });
+
     // Trusted Contacts APIs
     Route::post('/trusted-contacts', [TrustedContactController::class, 'store']);
     Route::get('/trusted-contacts', [TrustedContactController::class, 'index']);
@@ -49,14 +53,29 @@ Route::middleware('admin')->prefix('admin')->group(function () {
     Route::get('/alerts/{id}', [AlertController::class, 'show']);
     Route::get('/alerts', [AlertController::class, 'index']);
 
+    // SOS Button with SMS Alert
+    Route::post('/sos/trigger', [SosController::class, 'trigger'])->middleware('throttle:10,1');
+    Route::get('/sos/active', [SosController::class, 'active']);
+    Route::get('/sos/{id}', [SosController::class, 'show'])->whereNumber('id');
+    Route::patch('/sos/{id}/resolve', [SosController::class, 'resolve'])->whereNumber('id');
+    Route::post('/trips/{id}/location', [SosController::class, 'updateLocation'])->whereNumber('id');
+
+    // Contact Acknowledgment (commuter side)
+    Route::get('/sos/{id}/acknowledgements', [SosController::class, 'acknowledgements'])->whereNumber('id');
+    Route::post('/sos/{id}/escalate', [SosController::class, 'escalate'])->whereNumber('id');
+
+    // Contact Acknowledgment (commuter side)
+    Route::get('/sos/{id}/acknowledgements', [SosController::class, 'acknowledgements'])->whereNumber('id');
+    Route::post('/sos/{id}/escalate', [SosController::class, 'escalate'])->whereNumber('id');
+
     // Trip Creation & Route Planning APIs
     Route::post('/routes/save', [TripController::class, 'saveRoute']);
     Route::get('/routes/saved', [TripController::class, 'getSavedRoutes']);
     Route::post('/routes/search', [TripController::class, 'findRoutes']);
     Route::post('/trips/start', [TripController::class, 'startTrip']);
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
-    Route::get('/trips/active', [TripController::class, 'getActiveTrip'
-]);
+    Route::get('/trips/active', [TripController::class, 'getActiveTrip']);
+
     // Trip History & Statistics
     Route::get('/trips/history', [TripController::class, 'gethistory']);
     Route::get('/trips/statistics', [TripController::class, 'getStatistics']);
@@ -70,8 +89,18 @@ Route::middleware('admin')->prefix('admin')->group(function () {
     Route::delete('/safe-places/{id}', [SafePlaceController::class, 'destroy']);
 });
 
+// Public live-tracking link (sent inside the SOS SMS)
+Route::get('/track/{token}', [SosController::class, 'track'])
+    ->where('token', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:60,1');
 
-
+// Contact Acknowledgment (public link the trusted contact opens)
+Route::get('/acknowledge/{token}', [AcknowledgementApiController::class, 'show'])
+    ->where('token', '[a-f0-9]{64}')
+    ->middleware('throttle:60,1');
+Route::post('/acknowledge/{token}', [AcknowledgementApiController::class, 'store'])
+    ->where('token', '[a-f0-9]{64}')
+    ->middleware('throttle:10,1');
 
 // AI Area Risk Summary APIs
 Route::post('/risk-summary', [AreaRiskSummaryController::class, 'summarize'])
@@ -84,3 +113,4 @@ Route::get('/safe-places', [SafePlaceController::class, 'index']);
 Route::get('/safe-places/{id}', [SafePlaceController::class, 'show']);
 
 require __DIR__.'/safety_api.php';
+

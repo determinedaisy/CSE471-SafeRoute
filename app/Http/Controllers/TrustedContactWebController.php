@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use App\Models\TrustedContactDevice;
+use Illuminate\Support\Str;
+use App\Services\TelegramService;
 
 class TrustedContactWebController extends Controller
 {
@@ -470,5 +473,133 @@ class TrustedContactWebController extends Controller
         }
 
         return $normalized;
+    }
+
+/**
+ * Generate a one-time push registration link for a trusted contact.
+ */
+public function createPushRegistrationLink(Request $request, $id)
+{
+    $contact = $request->user()
+        ->trustedContacts()
+        ->findOrFail($id);
+
+    $token = Str::random(64);
+
+    $contact->update([
+        'push_registration_token_hash' => hash('sha256', $token),
+        'push_registration_expires_at' => now()->addMinutes(30),
+    ]);
+
+    $registrationUrl = route(
+        'trusted-contacts.push-register.show',
+        ['token' => $token]
+    );
+
+    return back()->with(
+        'push_registration_url',
+        $registrationUrl
+    );
+}
+
+/**
+ * Display the notification permission page.
+ */
+public function showPushRegistration(string $token)
+{
+    $contact = TrustedContact::where(
+        'push_registration_token_hash',
+        hash('sha256', $token)
+    )
+        ->where('push_registration_expires_at', '>', now())
+        ->firstOrFail();
+
+    return view('trusted-contacts.push-register', compact(
+        'contact',
+        'token'
+    ));
+}
+
+/**
+ * Save the trusted contact's FCM device token.
+ */
+public function registerPushDevice(Request $request, string $token)
+{
+    $validated = $request->validate([
+        'fcm_token' => ['required', 'string', 'max:4096'],
+        'device_name' => ['nullable', 'string', 'max:255'],
+    ]);
+
+    $contact = TrustedContact::where(
+        'push_registration_token_hash',
+        hash('sha256', $token)
+    )
+        ->where('push_registration_expires_at', '>', now())
+        ->first();
+
+    if (!$contact) {
+        return response()->json([
+            'message' => 'This registration link is invalid or expired.',
+        ], 410);
+    }
+
+    $existingDevice = TrustedContactDevice::where(
+        'fcm_token',
+        $validated['fcm_token']
+    )->first();
+
+    if (
+        $existingDevice &&
+        $existingDevice->trusted_contact_id !== $contact->id
+    ) {
+        return response()->json([
+            'message' => 'This device is already registered to another contact.',
+        ], 409);
+    }
+
+    $contact->devices()->updateOrCreate(
+        ['fcm_token' => $validated['fcm_token']],
+        [
+            'device_name' => $validated['device_name'] ?? null,
+            'last_used_at' => now(),
+        ]
+    );
+
+    $contact->update([
+        'push_registration_token_hash' => null,
+        'push_registration_expires_at' => null,
+    ]);
+
+    return response()->json([
+        'message' => 'Push notifications enabled successfully.',
+    ]);
+}
+
+
+    public function createTelegramLink(Request $request, $id, TelegramService $telegram)
+    {
+        $contact = $request->user()
+            ->trustedContacts()
+            ->findOrFail($id);
+
+        if (!$contact->phone_verified_at) {
+            return back()->withErrors([
+                'telegram' => 'Verify this phone number with the OTP before connecting Telegram.',
+            ]);
+        }
+
+        // Telegram allows A-Z a-z 0-9 _ - in start payloads, max 64 chars
+        $token = Str::random(40);
+
+        $contact->forceFill([
+            'telegram_link_token_hash' => hash('sha256', $token),
+            'telegram_link_expires_at' => now()->addHours(24),
+        ])->save();
+
+        return back()->with([
+            'telegram_link' => $telegram->deepLink($token),
+            'telegram_link_contact' => $contact->name,
+            'telegram_link_phone' => preg_replace('/\D+/', '', $contact->phone),
+        ]);
     }
 }

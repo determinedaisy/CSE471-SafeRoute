@@ -37,6 +37,15 @@ Route::post(
     ->middleware('throttle:10,1')
     ->name('notifications.acknowledge.store');
 
+// Public SOS pages (links inside the SOS message). Both read their data from /api.
+Route::get('/track/{token}', fn (string $token) => view('sos.track', ['token' => $token]))
+    ->where('token', '[A-Za-z0-9]{40}')
+    ->name('sos.track');
+
+Route::get('/respond/{token}', fn (string $token) => view('sos.respond', ['token' => $token]))
+    ->where('token', '[a-f0-9]{64}')
+    ->name('sos.respond');
+
 // Guest routes
 Route::middleware('guest')->group(function () {
 
@@ -54,8 +63,29 @@ Route::middleware('guest')->group(function () {
         ->name('login.store');
 });
 
+// Public trusted-contact push registration
+Route::get(
+    '/trusted-contact/push-register/{token}',
+    [TrustedContactWebController::class, 'showPushRegistration']
+)
+    ->middleware('throttle:20,1')
+    ->name('trusted-contacts.push-register.show');
+
+Route::post(
+    '/trusted-contact/push-register/{token}',
+    [TrustedContactWebController::class, 'registerPushDevice']
+)
+    ->middleware('throttle:10,1')
+    ->name('trusted-contacts.push-register.store');
+
 // Authenticated routes
 Route::middleware('auth')->group(function () {
+    Route::post(
+    '/trusted-contacts/{id}/push-registration-link',
+    [TrustedContactWebController::class, 'createPushRegistrationLink']
+)
+    ->middleware('throttle:10,1')
+    ->name('trusted-contacts.push-register.create');
 
     // Dashboard
     Route::get('/dashboard', function () {
@@ -91,6 +121,18 @@ Route::middleware('auth')->group(function () {
         [TrustedContactWebController::class, 'verifyCode']
     )->middleware('throttle:10,1')
         ->name('trusted-contacts.verify-code');
+
+    // Telegram: one-time link for a verified trusted contact
+    Route::post(
+        '/trusted-contacts/{id}/telegram-link',
+        [TrustedContactWebController::class, 'createTelegramLink']
+    )->middleware('throttle:10,1')
+        ->name('trusted-contacts.telegram-link');
+
+    // Telegram: send SOS push + record it in the alert log
+    Route::post('/sos-preferences/send-telegram', [AlertController::class, 'storeTelegram'])
+        ->middleware('throttle:10,1')
+        ->name('sos-preferences.send-telegram');
 
     // SOS Preferences
     Route::get('/sos-preferences', [TrustedContactWebController::class, 'sosPreferences'])

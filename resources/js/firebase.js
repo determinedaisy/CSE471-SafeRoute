@@ -1,10 +1,19 @@
+
 import { initializeApp } from 'firebase/app';
+
 import {
     getAuth,
     RecaptchaVerifier,
     signInWithPhoneNumber,
     signOut
 } from 'firebase/auth';
+
+import {
+    getMessaging,
+    getToken,
+    onMessage,
+    isSupported
+} from 'firebase/messaging';
 
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -22,7 +31,11 @@ export const auth = getAuth(app);
 export {
     RecaptchaVerifier,
     signInWithPhoneNumber,
-    signOut
+    signOut,
+    getMessaging,
+    getToken,
+    onMessage,
+    isSupported
 };
 
 export default app;

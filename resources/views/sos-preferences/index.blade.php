@@ -333,7 +333,36 @@
         background: #d8eeeb;
     }
 
+    /* ===== One-tap SOS + live responses ===== */
+    .sos-hero { text-align: center; border-color: #f3d6d6; }
+    .sos-big {
+        width: 170px; height: 170px; border-radius: 50%; border: none; cursor: pointer;
+        background: radial-gradient(circle at 35% 30%, #ff6b6b, #c62828); color: #fff;
+        font-size: 36px; font-weight: 800; letter-spacing: 2px;
+        box-shadow: 0 0 0 12px rgba(198,40,40,.12), 0 12px 30px rgba(198,40,40,.35);
+        transition: transform .15s; margin: 6px 0 14px;
+    }
+    .sos-big:hover { transform: scale(1.03); }
+    .sos-big:disabled { opacity: .6; cursor: wait; transform: none; }
+    .sos-live-banner { background: #fff0f0; border: 1px solid #f3cccc; color: #a12f2f; border-radius: 12px; padding: 13px 15px; font-weight: 700; margin-bottom: 15px; text-align: left; }
+    .sos-live-banner small { display: block; font-weight: 400; color: #8a4b4b; margin-top: 3px; }
+    .sos-live-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    .sos-live-stat { background: #f7fafa; border: 1px solid #e6eeee; border-radius: 10px; padding: 10px; }
+    .sos-live-stat strong { display: block; font-size: 20px; }
+    .sos-live-stat span { font-size: 11px; color: #819295; }
+    .sos-live-contact { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #e9eeee; border-radius: 10px; padding: 11px 13px; margin-bottom: 8px; text-align: left; }
+    .sos-live-contact h4 { margin: 0 0 3px; font-size: 13px; }
+    .sos-live-contact small { color: #819295; font-size: 11px; }
+    .sos-pill { font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 20px; white-space: nowrap; }
+    .sos-pill.wait { background: #fff6e5; color: #946c24; }
+    .sos-pill.ok { background: #e7f5ee; color: #2f7a50; }
+    .sos-pill.no { background: #fff0f0; color: #a94444; }
+    .sos-live-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .sos-live-msg { font-size: 12px; color: #557477; margin-top: 10px; min-height: 16px; }
+
     @media (max-width: 600px) {
+        .sos-live-stats { grid-template-columns: 1fr; }
+
         .sos-card {
             padding: 18px;
         }
@@ -385,6 +414,38 @@
             </ul>
         </div>
     @endif
+
+    {{-- LIVE SOS STATUS: appears after any SOS is sent (reads /api/sos/*) --}}
+
+    <div class="sos-card sos-hero" id="sos-one-tap" style="display:none;">
+
+        <div id="sos-active">
+            <div class="sos-live-banner">
+                🚨 SOS is active
+                <small id="sos-active-since"></small>
+            </div>
+
+            <div class="sos-live-stats">
+                <div class="sos-live-stat"><strong id="stat-notified">0</strong><span>Contacts notified</span></div>
+                <div class="sos-live-stat"><strong id="stat-responded">0</strong><span>Responded</span></div>
+                <div class="sos-live-stat"><strong id="stat-escalations">0</strong><span>Re-sends</span></div>
+            </div>
+
+            <p id="sos-next-escalation" style="font-size:12px;color:#946c24;margin:0 0 10px;text-align:left;"></p>
+
+            <div id="sos-live-contacts"></div>
+
+            <div class="sos-live-actions">
+                <a href="#" target="_blank" rel="noopener" class="sos-small-link" id="sos-tracking-link" style="display:none;">Open my live tracking page</a>
+                <button type="button" class="sos-small-link" style="border:none;cursor:pointer;" id="sos-escalate">Re-send now</button>
+                <button type="button" class="sos-save" id="sos-resolve">I'm safe – end SOS</button>
+            </div>
+
+            <div class="sos-live-msg" id="sos-active-msg"></div>
+            <p style="font-size:11px;color:#819295;margin:8px 0 0;text-align:left;" id="sos-live-location"></p>
+        </div>
+
+    </div>
 
     {{-- MESSAGE AND RECIPIENT PREFERENCES --}}
 
@@ -462,6 +523,16 @@
             </div>
 
             {{-- MAIN SEND BUTTON --}}
+
+            <button
+                type="button"
+                class="sos-send-main"
+                id="send-telegram-push"
+                style="margin-bottom:10px;"
+            >
+                <span>🚨</span>
+                Send SOS Push (Telegram)
+            </button>
 
             <button
                 type="button"
@@ -668,6 +739,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const whatsappButton = document.getElementById('share-whatsapp');
     const messengerButton = document.getElementById('share-messenger');
     const otherButton = document.getElementById('share-other');
+    const telegramButton = document.getElementById('send-telegram-push');
 
     const checkboxes = document.querySelectorAll('.sos-contact-checkbox');
     const emptyMessage = document.getElementById('no-selected-contacts');
@@ -707,6 +779,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const endpoints = {
+        telegram: @json(route('sos-preferences.send-telegram')),
         sms: @json(route('sos-preferences.record-sms')),
         whatsapp: @json(route('sos-preferences.record-whatsapp')),
         messenger: @json(route('sos-preferences.record-messenger'))
@@ -754,6 +827,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (sendButton) {
             sendButton.disabled = selectedCount === 0;
+        }
+
+        if (telegramButton) {
+            telegramButton.disabled = selectedCount === 0;
         }
 
         if (emptyMessage) {
@@ -833,10 +910,14 @@ document.addEventListener('DOMContentLoaded', function () {
             phone.style.color = '#819295';
 
             const status = document.createElement('small');
-            status.textContent = 'SOS notification recorded; delivery not confirmed.';
+            status.textContent = platform === 'telegram'
+                ? (contact.delivered ? 'Push delivered via Telegram. Waiting for a response.' : 'Telegram delivery failed.')
+                : 'SOS notification recorded; delivery not confirmed.';
             status.style.display = 'block';
             status.style.marginTop = '6px';
-            status.style.color = '#946c24';
+            status.style.color = platform === 'telegram'
+                ? (contact.delivered ? '#087f83' : '#dc2626')
+                : '#946c24';
 
             const actions = document.createElement('div');
             actions.style.display = 'flex';
@@ -912,8 +993,9 @@ document.addEventListener('DOMContentLoaded', function () {
             ));
 
             const acknowledgement = document.createElement('small');
-            acknowledgement.textContent =
-                'A unique acknowledgement link is included in this message.';
+            acknowledgement.textContent = platform === 'telegram'
+                ? 'The contact answers with a button in Telegram. It is logged with their response time.'
+                : 'A unique acknowledgement link is included in this message.';
 
             acknowledgement.style.display = 'block';
             acknowledgement.style.marginTop = '10px';
@@ -977,6 +1059,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 platform
             );
 
+            // Show the live "who responded" panel for this SOS
+            if (window.SafeRouteSos && result.alert_id) {
+                window.SafeRouteSos.show(result.alert_id, new Date().toISOString(), result.tracking_url, result.trip_id);
+            }
+
             if (platform === 'whatsapp' && whatsappWindow) {
                 const firstContact = result.acknowledgement_links[0];
                 const cleanPhone = String(firstContact.recipient).replace(/\D/g, '');
@@ -987,11 +1074,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 whatsappWindow.location.href = whatsappUrl;
             }
 
-            alert(
-                'SOS alert recorded. Personalized messages are ready for ' +
-                result.acknowledgement_links.length +
-                ' contact(s). No message delivery has been confirmed.'
-            );
+            alert(platform === 'telegram'
+                ? result.message
+                : 'SOS alert recorded. Personalized messages are ready for ' +
+                  result.acknowledgement_links.length +
+                  ' contact(s). No message delivery has been confirmed.' +
+                  (result.telegram_pushed ? '\n\nTelegram push also sent to ' + result.telegram_pushed + ' contact(s).' : ''));
 
         } catch (error) {
             if (whatsappWindow && !whatsappWindow.closed) {
@@ -1097,10 +1185,153 @@ if (otherButton) {
         });
     });
 
+    if (telegramButton) {
+        telegramButton.addEventListener('click', () => prepareMessages('telegram', telegramButton));
+    }
+
     updateMessage();
     updateRecipients();
 
 });
+</script>
+
+{{-- One-tap SOS: talks to the same JSON API used in Postman --}}
+<script>
+(function () {
+    const API = @json(url('/api'));
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+    const $ = id => document.getElementById(id);
+    let alertId = null, tripId = null, pollTimer = null, locTimer = null;
+
+    // All requests go to the same JSON API used in Postman (session-authenticated via Sanctum).
+    async function api(method, path, body) {
+        const res = await fetch(API + path, {
+            method,
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrf
+            },
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(data.message || ('Request failed (' + res.status + ')')), { status: res.status, data });
+        return data;
+    }
+
+    function getPosition() {
+        if (!(document.getElementById('include-sos-location')?.checked ?? true) || !navigator.geolocation) return Promise.resolve(null);
+        return new Promise(resolve => navigator.geolocation.getCurrentPosition(
+            p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+        ));
+    }
+
+    function fmtTime(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; }
+
+    function showActive(id, since, trackingUrl, trip) {
+        alertId = id; tripId = trip || null;
+        $('sos-one-tap').style.display = 'block';
+        $('sos-active-since').textContent = since ? 'Triggered at ' + fmtTime(since) : '';
+        if (trackingUrl) { $('sos-tracking-link').href = trackingUrl; $('sos-tracking-link').style.display = 'inline-flex'; }
+        refresh();
+        clearInterval(pollTimer); pollTimer = setInterval(refresh, 5000);
+        startLiveLocation();
+    }
+
+    function showIdle(msg) {
+        clearInterval(pollTimer); clearInterval(locTimer);
+        alertId = null; tripId = null;
+        $('sos-one-tap').style.display = 'none';
+        if (msg) alert(msg);
+    }
+
+    // Who has responded and when
+    async function refresh() {
+        if (!alertId) return;
+        try {
+            const d = await api('GET', '/sos/' + alertId + '/acknowledgements');
+            if (d.alert_status !== 'active') return showIdle('This SOS has ended.');
+
+            $('stat-notified').textContent = d.summary.notified;
+            $('stat-responded').textContent = d.summary.responded;
+            $('stat-escalations').textContent = d.summary.escalation_count;
+            $('sos-next-escalation').textContent = d.summary.next_escalation_at
+                ? 'No response yet. The alert will be re-sent and the next contact notified at ' + fmtTime(d.summary.next_escalation_at) + '.'
+                : '';
+            $('sos-escalate').style.display = d.summary.responded > 0 ? 'none' : 'inline-flex';
+
+            const list = $('sos-live-contacts');
+            list.replaceChildren();
+            d.contacts.forEach(c => {
+                const row = document.createElement('div'); row.className = 'sos-contact';
+                const left = document.createElement('div');
+                const h = document.createElement('h4'); h.textContent = (c.priority_order ? '#' + c.priority_order + ' ' : '') + (c.name || 'Contact');
+                const s = document.createElement('small');
+                s.textContent = 'Notified ' + fmtTime(c.notified_at) + (c.resend_count ? ' · re-sent ' + c.resend_count + '×' : '');
+                left.append(h, s);
+                const pill = document.createElement('span');
+                if (c.has_responded) {
+                    pill.className = 'sos-pill ' + (c.response === 'unable_to_help' ? 'no' : 'ok');
+                    pill.textContent = (c.response_label || 'Responded') + ' · ' + fmtTime(c.responded_at) + ' (' + c.response_time_seconds + 's)';
+                } else {
+                    pill.className = 'sos-pill wait';
+                    pill.textContent = 'Waiting…';
+                }
+                row.append(left, pill);
+                list.appendChild(row);
+            });
+        } catch (e) {
+            $('sos-active-msg').textContent = e.message;
+        }
+    }
+
+    // Live tracking: keep sending the commuter's location to the trip while SOS is active
+    function startLiveLocation() {
+        clearInterval(locTimer);
+        if (!tripId) { $('sos-live-location').textContent = 'No active trip, so live tracking is off.'; return; }
+        const send = async () => {
+            const pos = await getPosition();
+            if (!pos) { $('sos-live-location').textContent = 'Location unavailable.'; return; }
+            try {
+                await api('POST', '/trips/' + tripId + '/location', pos);
+                $('sos-live-location').textContent = 'Live location shared at ' + fmtTime(new Date().toISOString()) + '.';
+            } catch (e) { $('sos-live-location').textContent = e.message; }
+        };
+        send(); locTimer = setInterval(send, 30000);
+    }
+
+    $('sos-escalate').addEventListener('click', async () => {
+        try {
+            const d = await api('POST', '/sos/' + alertId + '/escalate', { force: true });
+            $('sos-active-msg').textContent = d.message + (d.next_contact_notified ? ' Added: ' + d.next_contact_notified.name + '.' : '');
+            refresh();
+        } catch (e) { $('sos-active-msg').textContent = e.message; }
+    });
+
+    $('sos-resolve').addEventListener('click', async () => {
+        if (!confirm('End the SOS and tell SafeRoute you are safe?')) return;
+        try {
+            await api('PATCH', '/sos/' + alertId + '/resolve');
+            showIdle('SOS ended. Glad you are safe.');
+        } catch (e) { $('sos-active-msg').textContent = e.message; }
+    });
+
+    // The SMS / WhatsApp / Messenger / Telegram buttons call this after an SOS is sent
+    window.SafeRouteSos = { show: (id, since, trackingUrl, trip) => showActive(id, since, trackingUrl, trip) };
+
+    // On page load, resume an SOS that is still active
+    api('GET', '/sos/active').then(d => {
+        if (d.active) {
+            showActive(d.alert.id, d.alert.triggered_at, d.alert.tracking_url, d.alert.trip_id);
+            $('sos-active-msg').textContent = 'This SOS was started earlier (#' + d.alert.id + ') and is still open. Nothing new was sent. Press "I\'m safe – end SOS" to close it.';
+        }
+    }).catch(e => { if (e.status === 401) console.warn('SafeRoute: /api session not recognised. Check statefulApi() and SANCTUM_STATEFUL_DOMAINS.'); });
+})();
 </script>
 
 @endsection

@@ -5,8 +5,11 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\SosAlert;
+use App\Models\Trip;
+use App\Support\PublicLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Services\TelegramService;
 
 class AlertController extends Controller
 {
@@ -140,7 +143,7 @@ class AlertController extends Controller
      */
     public function adminIndex()
     {
-        $alerts = SosAlert::with(['user', 'notifications.trustedContact'])
+        $alerts = SosAlert::with(['user', 'trip', 'notifications.trustedContact'])
             ->orderBy('triggered_at', 'desc')
             ->get();
 
@@ -308,10 +311,7 @@ public function storeSms(Request $request)
         $user = $request->user();
         $latitude = $validated['latitude'] ?? null;
         $longitude = $validated['longitude'] ?? null;
-        $message = $validated['message'];
-        if ($latitude !== null && $longitude !== null) {
-            $message .= "\n\nMy location at the time of the SOS alert:\nhttps://www.google.com/maps?q={$latitude},{$longitude}";
-        }
+        $baseMessage = $validated['message'];
 
         $contacts = $user->trustedContacts()
             ->whereIn('id', $validated['contact_ids'])
@@ -327,11 +327,17 @@ public function storeSms(Request $request)
             ], 422);
         }
 
-        [$alert, $acknowledgementLinks] = DB::transaction(
-            function () use ($user, $contacts, $message, $latitude, $longitude, $platform) {
+        // SOS Button with SMS Alert: mark the current trip as Emergency and add
+        // the commuter's name, last known location and live tracking link.
+        [$trip, $trackingUrl] = $this->markTripEmergency($user, $latitude, $longitude);
+        $message = $this->buildSosMessage($user, $baseMessage, $latitude, $longitude, $trackingUrl);
+
+        [$alert, $acknowledgementLinks, $pushQueue] = DB::transaction(
+            function () use ($user, $contacts, $message, $latitude, $longitude, $platform, $trip) {
 
                 $alert = SosAlert::create([
                     'user_id' => $user->id,
+                    'trip_id' => $trip?->id,
                     'alert_type' => 'sos',
                     'latitude' => $latitude,
                     'longitude' => $longitude,
@@ -341,6 +347,7 @@ public function storeSms(Request $request)
                 ]);
 
                 $links = [];
+                $pushQueue = [];
 
                 foreach ($contacts as $contact) {
                     $acknowledgement = $this->createAcknowledgementDetails();
@@ -349,15 +356,20 @@ public function storeSms(Request $request)
                         . "\n\nPlease confirm that you received this SOS alert:\n"
                         . $acknowledgement['url'];
 
-                    $alert->notifications()->create([
+                    $notification = $alert->notifications()->create([
                         'user_id' => $user->id,
+                        'trip_id' => $trip?->id,
                         'trusted_contact_id' => $contact->id,
                         'type' => $platform,
                         'recipient' => $contact->phone,
                         'message' => $personalizedMessage,
-                        'status' => 'pending',
+                        // Delivery status only: message is ready and handed to the app.
+                        // (Acknowledgement is tracked separately in acknowledged_at.)
+                        'status' => 'prepared',
                         'acknowledgement_token_hash' => $acknowledgement['hash'],
                     ]);
+
+                    $pushQueue[] = [$contact, $notification];
 
                     $links[] = [
                         'contact_id' => $contact->id,
@@ -368,17 +380,65 @@ public function storeSms(Request $request)
                     ];
                 }
 
-                return [$alert, $links];
+                return [$alert, $links, $pushQueue];
             }
         );
 
+        // Also push to every selected contact who has connected Telegram.
+        // Their button answer is logged on this same notification row.
+        $pushedCount = $this->pushToTelegramContacts($user, $pushQueue, $message, $latitude, $longitude);
+
         return response()->json([
             'message' => ucfirst($platform)
-                . ' SOS activity recorded. Message delivery is not confirmed.',
+                . ' SOS activity recorded. Message delivery is not confirmed.'
+                . ($pushedCount > 0 ? " Telegram push sent to {$pushedCount} contact(s)." : ''),
+            'telegram_pushed' => $pushedCount,
             'alert_id' => $alert->id,
+            'trip_id' => $trip?->id,
+            'trip_status' => $trip?->status,
+            'tracking_url' => $trackingUrl,
             'notifications_created' => count($acknowledgementLinks),
             'acknowledgement_links' => $acknowledgementLinks,
         ], 201);
+    }
+
+    /**
+     * Send a Telegram push for each [contact, notification] pair whose contact
+     * has connected Telegram. Used by SMS / WhatsApp / Messenger alerts.
+     * Returns how many pushes Telegram accepted.
+     */
+    private function pushToTelegramContacts($user, array $pushQueue, string $message, $latitude, $longitude): int
+    {
+        $telegram = app(TelegramService::class);
+
+        $pushText = "🚨 {$message}\n\n"
+            . 'Sent ' . now()->format('d M Y, g:i A') . ' via SafeRoute';
+
+        $pushed = 0;
+
+        foreach ($pushQueue as [$contact, $notification]) {
+            if (!$contact->telegram_chat_id) {
+                continue;
+            }
+
+            $sent = $telegram->sendSos($contact->telegram_chat_id, $pushText, $notification->id);
+
+            // Telegram is the only channel we can confirm, so record its result.
+            $notification->forceFill([
+                'status' => $sent ? 'sent' : 'failed',
+                'sent_at' => $sent ? now() : $notification->sent_at,
+            ])->save();
+
+            if ($sent) {
+                $pushed++;
+
+                if ($latitude !== null && $longitude !== null) {
+                    $telegram->sendLocation($contact->telegram_chat_id, (float) $latitude, (float) $longitude);
+                }
+            }
+        }
+
+        return $pushed;
     }
 
     /**
@@ -391,9 +451,160 @@ public function storeSms(Request $request)
 
         return [
             'hash' => hash('sha256', $token),
-            'url' => route('notifications.acknowledge.show', [
-                'token' => $token,
-            ]),
+            // Contact page with "I'm tracking you" / "I'm on my way"
+            'url' => PublicLink::to('/respond/' . $token),
         ];
+    }
+
+    public function storeTelegram(Request $request, TelegramService $telegram)
+    {
+        $validated = $request->validate([
+            'contact_ids' => ['required', 'array', 'min:1'],
+            'contact_ids.*' => ['required', 'integer', 'distinct'],
+            'message' => ['required', 'string', 'max:2000'],
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
+        ]);
+
+        $user = $request->user();
+        $latitude = $validated['latitude'] ?? null;
+        $longitude = $validated['longitude'] ?? null;
+
+        $contacts = $user->trustedContacts()
+            ->whereIn('id', $validated['contact_ids'])
+            ->where('is_selected_for_sos', true)
+            ->whereNotNull('phone_verified_at')
+            ->orderBy('priority_order')
+            ->orderBy('id')
+            ->get();
+
+        $linked = $contacts->whereNotNull('telegram_chat_id');
+        $notLinked = $contacts->whereNull('telegram_chat_id')->pluck('name')->values();
+
+        if ($linked->isEmpty()) {
+            return response()->json([
+                'message' => 'None of the selected contacts has connected Telegram yet. '
+                    . 'Use "Connect Telegram" on the Trusted Contacts page first.',
+            ], 422);
+        }
+
+        [$trip, $trackingUrl] = $this->markTripEmergency($user, $latitude, $longitude);
+        $message = $this->buildSosMessage($user, $validated['message'], $latitude, $longitude, $trackingUrl);
+
+        $pushText = "🚨 {$message}\n\n"
+            . 'Sent ' . now()->format('d M Y, g:i A') . ' via SafeRoute';
+
+        // 1) Record the alert + one notification row per contact
+        [$alert, $rows] = DB::transaction(function () use ($user, $linked, $message, $pushText, $latitude, $longitude, $trip) {
+            $alert = SosAlert::create([
+                'user_id' => $user->id,
+                'trip_id' => $trip?->id,
+                'alert_type' => 'sos',
+                'latitude' => $latitude,
+                'longitude' => $longitude,
+                'message' => $message,
+                'status' => 'active',
+                'triggered_at' => now(),
+            ]);
+
+            $rows = [];
+            foreach ($linked as $contact) {
+                // Keep a token hash so the column stays filled like your other platforms
+                $acknowledgement = $this->createAcknowledgementDetails();
+
+                $rows[] = [$contact, $alert->notifications()->create([
+                    'user_id' => $user->id,
+                    'trip_id' => $trip?->id,
+                    'trusted_contact_id' => $contact->id,
+                    'type' => 'telegram',
+                    'recipient' => $contact->phone,
+                    'message' => $pushText,
+                    'status' => 'prepared', // becomes sent / failed right after the push
+                    'acknowledgement_token_hash' => $acknowledgement['hash'],
+                ])];
+            }
+
+            return [$alert, $rows];
+        });
+
+        // 2) Push via Telegram (outside the transaction; one failure doesn't stop the others)
+        $results = [];
+        foreach ($rows as [$contact, $notification]) {
+            $sent = $telegram->sendSos($contact->telegram_chat_id, $pushText, $notification->id);
+
+            if ($sent && $latitude !== null && $longitude !== null) {
+                $telegram->sendLocation($contact->telegram_chat_id, (float) $latitude, (float) $longitude);
+            }
+
+            $notification->update([
+                'status' => $sent ? 'sent' : 'failed',
+                'sent_at' => $sent ? now() : null,
+            ]);
+
+            $results[] = [
+                'contact_id' => $contact->id,
+                'contact_name' => $contact->name,
+                'recipient' => $contact->phone,
+                'message' => $pushText,
+                'delivered' => (bool) $sent,
+            ];
+        }
+
+        $deliveredCount = collect($results)->where('delivered', true)->count();
+
+        return response()->json([
+            'message' => "Telegram SOS pushed to {$deliveredCount} of " . count($results) . ' contact(s).'
+                . ($notLinked->isNotEmpty() ? ' Not on Telegram yet: ' . $notLinked->implode(', ') . '.' : ''),
+            'alert_id' => $alert->id,
+            'trip_id' => $trip?->id,
+            'trip_status' => $trip?->status,
+            'tracking_url' => $trackingUrl,
+            'notifications_created' => count($results),
+            'acknowledgement_links' => $results, // same key the existing JS reads
+            'not_linked' => $notLinked,
+        ], 201);
+    }
+
+    /**
+     * Mark the commuter's current (unfinished) trip as Emergency and save the
+     * last known location. Returns [trip|null, live tracking url|null].
+     */
+    private function markTripEmergency($user, $latitude, $longitude): array
+    {
+        $trip = Trip::where('user_id', $user->id)
+            ->whereNull('ended_at')
+            ->latest('id')
+            ->first();
+
+        if (!$trip) {
+            return [null, null];
+        }
+
+        $trip->forceFill([
+            'status' => 'emergency',
+            'last_latitude' => $latitude ?? $trip->last_latitude,
+            'last_longitude' => $longitude ?? $trip->last_longitude,
+            'last_location_at' => $latitude !== null ? now() : $trip->last_location_at,
+        ])->save();
+
+        return [$trip, $trip->trackingUrl()];
+    }
+
+    /**
+     * SOS text: commuter's name + their message + last known location + live tracking link.
+     */
+    private function buildSosMessage($user, string $message, $latitude, $longitude, ?string $trackingUrl): string
+    {
+        $text = "SOS ALERT from {$user->name}:\n" . $message;
+
+        if ($latitude !== null && $longitude !== null) {
+            $text .= "\n\nMy last known location:\nhttps://www.google.com/maps?q={$latitude},{$longitude}";
+        }
+
+        if ($trackingUrl) {
+            $text .= "\n\nLive tracking:\n{$trackingUrl}";
+        }
+
+        return $text;
     }
 }
