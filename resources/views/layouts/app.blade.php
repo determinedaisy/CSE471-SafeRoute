@@ -334,13 +334,12 @@
                     
 
                     {{-- Report Unsafe Area --}}
-                    @if(auth()->user()?->role !== 'admin')
                     <a href="{{ route('safety.report') }}"
                        class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
                         <span class="nav-icon">&#9873;</span>
                         Report Unsafe Area
                     </a>
-                    @else
+                    @if(auth()->user()?->role === 'admin')
                     <a href="{{ route('safety.admin.reports') }}"
                        class="{{ request()->routeIs('safety.admin.reports') ? 'active' : '' }}">
                         <span class="nav-icon">&#10003;</span>

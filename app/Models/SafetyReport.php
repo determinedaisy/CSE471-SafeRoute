@@ -14,7 +14,7 @@ class SafetyReport extends Model
     ];
 
     protected $fillable = [
-        'user_id', 'category_id', 'description', 'incident_date', 'incident_time',
+        'user_id', 'category_id', 'custom_category', 'description', 'incident_date', 'incident_time',
         'severity', 'original_description', 'ai_edited', 'latitude', 'longitude', 'address', 'status',
     ];
 

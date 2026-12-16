@@ -132,6 +132,20 @@
     .sf-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #66787d; margin: 4px 0 8px; }
     .sf-legend-bar { flex: 1; height: 10px; border-radius: 999px; background: linear-gradient(90deg, #ffe08a, #ffb347, #f0603a, #c1272d, #7b1fa2); }
 
+    .sf-field { position: relative; }
+    .sf-suggest {
+        position: absolute; left: 0; right: 0; top: 100%; z-index: 600;
+        margin: 2px 0 0; padding: 4px 0; list-style: none;
+        background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+        max-height: 240px; overflow-y: auto; text-align: left;
+    }
+    .sf-suggest[hidden] { display: none; }
+    .sf-suggest li { padding: 8px 14px; font-size: 13px; line-height: 1.35; color: #2d3b45; cursor: pointer; }
+    .sf-suggest li:hover, .sf-suggest li.on { background: #e4eff1; }
+    .sf-search .sf-suggest { left: 8px; right: 8px; top: calc(100% + 4px); }
+    .sf-input:not([readonly]) { outline: none; }
+    .sf-input:focus { background: #e4eff1; border-bottom-color: #2f7d86; }
+
     .flatpickr-calendar { z-index: 2000 !important; }
 
     @media (max-width: 820px) {

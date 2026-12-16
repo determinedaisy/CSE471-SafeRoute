@@ -37,6 +37,22 @@ class ReportController extends Controller
         return SafetyReport::SEVERITY[$name ?? ''] ?? 1;
     }
 
+    // "Other" lets the user type their own category. Any other category ignores the text.
+    private function customCategoryFor(int $categoryId, ?string $text): ?string
+    {
+        $isOther = SafetyCategory::where('id', $categoryId)->where('name', 'Other')->exists();
+        if (! $isOther) {
+            return null;
+        }
+
+        $text = trim((string) $text);
+        if ($text === '') {
+            throw ValidationException::withMessages(['custom_category' => 'Please type your category.']);
+        }
+
+        return $text;
+    }
+
     // GET /categories
     public function categories()
     {
@@ -98,6 +114,7 @@ class ReportController extends Controller
     {
         $data = $request->validate([
             'category_id'          => 'required|exists:safety_categories,id',
+            'custom_category'      => 'nullable|string|max:60',
             'description'          => 'required|string|max:500',
             'incident_date'        => 'required|date_format:Y-m-d',
             'incident_time'        => 'required|date_format:H:i',
@@ -114,6 +131,7 @@ class ReportController extends Controller
         $report = SafetyReport::create([
             'user_id'              => $request->user()->id,
             'category_id'          => $data['category_id'],
+            'custom_category'      => $this->customCategoryFor((int) $data['category_id'], $data['custom_category'] ?? null),
             'description'          => $data['description'],
             'incident_date'        => $data['incident_date'],
             'incident_time'        => $data['incident_time'],
@@ -136,6 +154,7 @@ class ReportController extends Controller
 
         $data = $request->validate([
             'category_id'          => 'sometimes|exists:safety_categories,id',
+            'custom_category'      => 'nullable|string|max:60',
             'description'          => 'sometimes|string|max:500',
             'incident_date'        => 'sometimes|date_format:Y-m-d',
             'incident_time'        => 'sometimes|date_format:H:i',
@@ -159,6 +178,12 @@ class ReportController extends Controller
         }
         if (isset($data['category_id'])) {
             $fields['severity'] = $this->severityFor((int) $data['category_id']);
+        }
+        if (isset($data['category_id']) || array_key_exists('custom_category', $data)) {
+            $fields['custom_category'] = $this->customCategoryFor(
+                (int) ($data['category_id'] ?? $report->category_id),
+                $data['custom_category'] ?? $report->custom_category
+            );
         }
         if (array_key_exists('ai_edited', $data)) {
             $fields['ai_edited'] = (bool) $data['ai_edited'];

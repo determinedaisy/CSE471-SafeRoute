@@ -97,6 +97,10 @@
     }
 
     const label = (s) => (s === 'verified' ? 'approved' : s);
+    const catLabel = (r) => {
+        const n = r.category ? r.category.name : '';
+        return n === 'Other' ? (r.custom_category ? 'Others: ' + r.custom_category : 'Others') : n;
+    };
 
     function render() {
         if (!list.length) {
@@ -113,7 +117,7 @@
             const reject = r.status !== 'rejected' ? '<button type="button" class="bad" data-id="' + r.id + '" data-vote="rejected">' + (r.status === 'verified' ? 'Unpublish' : 'Reject') + '</button>' : '';
             return '<tr>' +
                 '<td><strong>' + esc(u.name || 'Unknown') + '</strong><small>' + esc(u.email || '') + '</small><small>' + esc(u.phone || '') + '</small></td>' +
-                '<td>' + esc(r.category ? r.category.name : '') + '<small>severity ' + esc(r.severity) + '</small></td>' +
+                '<td>' + esc(catLabel(r)) + '<small>severity ' + esc(r.severity) + '</small></td>' +
                 '<td>' + esc(r.description) + (r.ai_edited ? '<span class="rv-ai">AI-polished</span>' : '') + '</td>' +
                 '<td>' + esc(r.incident_date) + '<small>' + esc(r.incident_time) + '</small></td>' +
                 '<td>' + esc(r.address || '') + '<small><a href="' + map + '" target="_blank" rel="noopener">View on map</a></small></td>' +

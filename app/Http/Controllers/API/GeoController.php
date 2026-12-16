@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 // Location search and address lookup for the map pages.
@@ -69,6 +70,66 @@ class GeoController extends Controller
         }
 
         abort(404, 'Location not found.');
+    }
+
+    // GET /geo/suggest?q=brac uni&lat=23.78&lng=90.41
+    // Up to 5 probable places for the search-as-you-type dropdown. lat/lng only bias the order, they never limit it.
+    public function suggest(Request $request)
+    {
+        $v = $request->validate([
+            'q'   => 'required|string|min:3|max:200',
+            'lat' => 'nullable|numeric|between:-90,90',
+            'lng' => 'nullable|numeric|between:-180,180',
+        ]);
+        $q   = trim($v['q']);
+        $lat = isset($v['lat']) ? round((float) $v['lat'], 1) : null;   // rounded so nearby map positions share a cache entry
+        $lng = isset($v['lng']) ? round((float) $v['lng'], 1) : null;
+        $ors = config('safety.ors_key');
+
+        $results = Cache::remember('geo-suggest:' . md5(mb_strtolower($q) . "|$lat|$lng|" . ($ors ? 'ors' : 'osm')), 600, function () use ($q, $lat, $lng, $ors) {
+            $out = [];
+            try {
+                if ($ors) {
+                    $params = ['api_key' => $ors, 'text' => $q, 'size' => 5];
+                    if ($lat !== null && $lng !== null) {
+                        $params['focus.point.lat'] = $lat;
+                        $params['focus.point.lon'] = $lng;
+                    }
+                    $r = Http::timeout(8)->acceptJson()->get(self::ORS . '/autocomplete', $params);
+                    foreach ($r->successful() ? (data_get($r->json(), 'features') ?? []) : [] as $f) {
+                        $out[] = [
+                            'label' => data_get($f, 'properties.label'),
+                            'lat'   => (float) data_get($f, 'geometry.coordinates.1'),
+                            'lng'   => (float) data_get($f, 'geometry.coordinates.0'),
+                            'bbox'  => $this->orsBox(data_get($f, 'bbox')),
+                        ];
+                    }
+                }
+
+                if (! $out) {
+                    $params = ['format' => 'jsonv2', 'limit' => 5, 'q' => $q, 'dedupe' => 1];
+                    if ($lat !== null && $lng !== null) {
+                        $params['viewbox'] = ($lng - 1) . ',' . ($lat + 1) . ',' . ($lng + 1) . ',' . ($lat - 1);
+                    }
+                    $r = Http::timeout(8)->acceptJson()->withHeaders(['User-Agent' => self::UA])
+                        ->get('https://nominatim.openstreetmap.org/search', $params);
+                    foreach ($r->successful() ? ($r->json() ?? []) : [] as $f) {
+                        $out[] = [
+                            'label' => $f['display_name'] ?? null,
+                            'lat'   => (float) $f['lat'],
+                            'lng'   => (float) $f['lon'],
+                            'bbox'  => $this->osmBox($f['boundingbox'] ?? null),
+                        ];
+                    }
+                }
+            } catch (ConnectionException $e) {
+                return [];
+            }
+
+            return collect($out)->filter(fn ($p) => ! empty($p['label']))->unique('label')->values()->all();
+        });
+
+        return response()->json(['results' => $results]);
     }
 
     // GET /geo/reverse?lat=23.78&lng=90.41

@@ -159,7 +159,6 @@
         </div>
 
         {{-- Unsafe-Area Reporting --}}
-        @if(auth()->user()?->role !== 'admin')
         <div class="dashboard-card">
             <div class="icon">&#9873;</div>
             <h3>Report Unsafe Area</h3>
@@ -168,7 +167,7 @@
                 Open Reporting &rarr;
             </a>
         </div>
-        @else
+        @if(auth()->user()?->role === 'admin')
         <div class="dashboard-card">
             <div class="icon">&#10003;</div>
             <h3>Review Reports</h3>

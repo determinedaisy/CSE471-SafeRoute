@@ -29,5 +29,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/ai/refine', [GeminiController::class, 'refine'])->middleware('throttle:10,1');
     Route::post('/ai/summarize', [GeminiController::class, 'summarize'])->middleware('throttle:10,1');
     Route::get('/geo/search', [GeoController::class, 'search']);
+    Route::get('/geo/suggest', [GeoController::class, 'suggest'])->middleware('throttle:60,1');
     Route::get('/geo/reverse', [GeoController::class, 'reverse']);
 });
