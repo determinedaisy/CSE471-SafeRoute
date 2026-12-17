@@ -127,11 +127,11 @@ class ReportController extends Controller
 
         $this->assertNotFuture($data['incident_date'], $data['incident_time']);
         $ai = (bool) ($data['ai_edited'] ?? false);
+        $custom = $this->customCategoryFor((int) $data['category_id'], $data['custom_category'] ?? null);   // validate before anything is saved
 
         $report = SafetyReport::create([
             'user_id'              => $request->user()->id,
             'category_id'          => $data['category_id'],
-            'custom_category'      => $this->customCategoryFor((int) $data['category_id'], $data['custom_category'] ?? null),
             'description'          => $data['description'],
             'incident_date'        => $data['incident_date'],
             'incident_time'        => $data['incident_time'],
@@ -143,6 +143,8 @@ class ReportController extends Controller
             'address'              => $data['address'] ?? null,
             'status'               => 'pending',
         ]);
+
+        $report->setCustomCategory($custom);
 
         return response()->json($report->load('category:id,name'), 201);
     }
@@ -179,8 +181,9 @@ class ReportController extends Controller
         if (isset($data['category_id'])) {
             $fields['severity'] = $this->severityFor((int) $data['category_id']);
         }
+        $custom = $report->custom_category;
         if (isset($data['category_id']) || array_key_exists('custom_category', $data)) {
-            $fields['custom_category'] = $this->customCategoryFor(
+            $custom = $this->customCategoryFor(
                 (int) ($data['category_id'] ?? $report->category_id),
                 $data['custom_category'] ?? $report->custom_category
             );
@@ -194,6 +197,7 @@ class ReportController extends Controller
 
         $report->verifications()->delete();   // the old admin decision no longer applies to the edited report
         $report->update($fields + ['status' => 'pending']);
+        $report->setCustomCategory($custom);
 
         return $report->fresh()->load('category:id,name');
     }
