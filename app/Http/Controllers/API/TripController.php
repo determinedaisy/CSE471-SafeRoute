@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Trip;
+use App\Models\SosAlert;
 use App\Models\SavedRoute;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use App\Models\User;
+use App\Services\TelegramService;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 class TripController extends Controller
 {
@@ -49,6 +52,10 @@ class TripController extends Controller
         $data = $request->validate([
             'start_location' => 'required|string|max:255',
             'destination' => 'required|string|max:255',
+            'start_latitude' => 'required|numeric|between:-90,90',
+            'start_longitude' => 'required|numeric|between:-180,180',
+            'destination_latitude' => 'required|numeric|between:-90,90',
+            'destination_longitude' => 'required|numeric|between:-180,180',
             'travel_mode' => 'required|in:walking,bus,cng,car',
         ]);
 
@@ -69,10 +76,16 @@ class TripController extends Controller
 
         $payload = [
             'origin' => [
-                'address' => $data['start_location']
+                'location' => ['latLng' => [
+                    'latitude' => (float) $data['start_latitude'],
+                    'longitude' => (float) $data['start_longitude'],
+                ]],
             ],
             'destination' => [
-                'address' => $data['destination']
+                'location' => ['latLng' => [
+                    'latitude' => (float) $data['destination_latitude'],
+                    'longitude' => (float) $data['destination_longitude'],
+                ]],
             ],
             'travelMode' => $modes[$data['travel_mode']],
             'computeAlternativeRoutes' => true,
@@ -149,11 +162,32 @@ public function startTrip(Request $request)
         'travel_mode' => 'required|in:walking,bus,cng,car',
         'distance_km' => 'required|numeric|min:0|max:99999999.99',
         'estimated_duration_minutes' => 'required|integer|min:1|max:10080',
+        'route_polyline' => 'nullable|string|max:100000',
+        'contact_ids' => 'sometimes|array|max:20',
+        'contact_ids.*' => 'integer|distinct',
+        'checkin_minutes' => 'nullable|integer|min:1|max:10085',
+        'checkin_demo' => 'sometimes|boolean',
     ]);
 
     $userId = $request->user()->id;
 
-    return DB::transaction(function () use ($data, $userId) {
+    $contactIds = $data['contact_ids'] ?? [];
+    $demo = app()->environment('local') && ($data['checkin_demo'] ?? false);
+    $checkinMinutes = $demo ? 1 : (
+        $data['checkin_minutes'] ?? ((int) $data['estimated_duration_minutes'] + 5)
+    );
+    unset($data['contact_ids'], $data['checkin_minutes'], $data['checkin_demo']);
+    $contacts = $request->user()->trustedContacts()
+        ->whereIn('id', $contactIds)
+        ->whereNotNull('phone_verified_at')
+        ->whereNotNull('telegram_chat_id')->get();
+    if ($contacts->count() !== count($contactIds)) {
+        throw ValidationException::withMessages([
+            'contact_ids' => 'Choose only your verified, Telegram-connected trusted contacts.',
+        ]);
+    }
+
+    $result = DB::transaction(function () use ($data, $userId, $contactIds, $checkinMinutes, $demo) {
 
         // Prevent simultaneous trip creation by the same user.
         User::whereKey($userId)
@@ -161,7 +195,7 @@ public function startTrip(Request $request)
             ->firstOrFail();
 
         $activeTrip = Trip::where('user_id', $userId)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'emergency'])->whereNull('ended_at')
             ->latest('started_at')
             ->first();
 
@@ -176,26 +210,101 @@ public function startTrip(Request $request)
         $data['user_id'] = $userId;
         $data['started_at'] = now();
 
-        $data['expected_arrival'] = now()->addMinutes(
-            (int) $data['estimated_duration_minutes']
-        );
+        $data['expected_arrival'] = $data['started_at']->copy()->addMinutes($checkinMinutes);
+        // Persist the selected contacts and grace duration for the scheduler.
+        $data['checkin_contact_ids'] = array_map('intval', $contactIds);
+        $data['checkin_grace_seconds'] = $demo ? 30 : 300;
 
         $data['status'] = 'active';
 
         $trip = Trip::create($data);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Trip started successfully',
-            'data' => $trip,
-        ], 201);
-
+        $url = $trip->trackingUrl();
+        return ['trip' => $trip, 'tracking_url' => $url];
     });
+
+    if ($result instanceof \Illuminate\Http\JsonResponse) {
+        return $result;
+    }
+    // Network requests happen after the trip transaction commits.
+    
+$delivery = [];
+$url = $result['tracking_url'];
+
+$host = parse_url((string) $url, PHP_URL_HOST);
+$scheme = parse_url((string) $url, PHP_URL_SCHEME);
+
+$isLocal = in_array(
+    $host,
+    ['localhost', '127.0.0.1', '::1', '[::1]'],
+    true
+);
+
+$public = $scheme === 'https' && $host && !$isLocal;
+
+$localDemo = app()->environment('local') && $isLocal;
+
+$telegram = app(TelegramService::class);
+
+foreach ($contacts as $contact) {
+
+    if (!$public && !$localDemo) {
+        $status = 'skipped_local_url';
+    } else {
+
+        $commuter = $request->user()->name;
+        $trip = $result['trip'];
+
+        $text = "📍 LIVE TRIP SHARING\n\n"
+            . "Hi {$contact->name}!\n\n"
+            . "{$commuter} has started a trip "
+            . "and wants you to track their journey.\n\n"
+            . "📌 From: {$trip->start_location}\n"
+            . "🏁 To: {$trip->destination}\n"
+            . "⏱ Estimated duration: "
+            . "{$trip->estimated_duration_minutes} minutes\n\n"
+            . "Track me live:\n"
+            . "{$url}\n\n"
+            . "This link expires when the trip ends.";
+
+        if ($demo) {
+            $text .= "\n\nCheck-in demo: a missed check-in alert may follow after 90 seconds (plus scheduler delay).";
+        }
+
+        if ($localDemo) {
+            $text .= "\n\nDevelopment demo: "
+                . "This link only works on the host computer.";
+        }
+
+        try {
+            $status = $telegram->sendMessage(
+                $contact->telegram_chat_id,
+                $text
+            ) !== null ? 'accepted' : 'failed';
+        } catch (\Exception $e) {
+            $status = 'failed';
+        }
+    }
+
+    $delivery[] = [
+        'name' => $contact->name,
+        'status' => $status
+    ];
+}
+
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Trip started successfully',
+        'data' => $result['trip'],
+        'tracking_url' => $url,
+        'sharing_delivery' => $delivery,
+    ], 201)->header('Cache-Control', 'no-store');
 }
     public function getActiveTrip(Request $request)
 {
     $trip = Trip::where('user_id', $request->user()->id)
-        ->where('status', 'active')
+        ->whereIn('status', ['active', 'emergency'])->whereNull('ended_at')
         ->orderByDesc('started_at')
         ->orderByDesc('id')
         ->first();
@@ -203,34 +312,46 @@ public function startTrip(Request $request)
     return response()->json([
         'success' => true,
         'data' => $trip,
-    ], 200);
+        'tracking_url' => $trip?->tracking_token ? $trip->trackingUrl() : null,
+    ], 200)->header('Cache-Control', 'no-store');
 }
 
     public function completeTrip(Request $request,int $id)
     {
-        $trip = Trip::where('user_id', $request->user()->id)
-            ->findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $trip = Trip::where('user_id', $request->user()->id)
+                ->lockForUpdate()->findOrFail($id);
 
-        if ($trip->status !== 'active' || !$trip->started_at) {
+            if (!in_array($trip->status, ['active', 'emergency'], true) || $trip->ended_at || !$trip->started_at) {
+                return response()->json(['message' => 'This trip is not active'], 409);
+            }
+
+            $trip->forceFill([
+                'ended_at' => now(),
+                'status' => 'completed',
+                'tracking_token' => null,
+                'last_latitude' => null,
+                'last_longitude' => null,
+                'last_location_at' => null,
+                'route_polyline' => null,
+            ])->save();
+            // Close only this feature's alert, never the manual SOS alert.
+            SosAlert::where('trip_id', $trip->id)
+                ->where('alert_type', 'missed_checkin')
+                ->where('status', 'active')
+                ->update(['status' => 'resolved', 'resolved_at' => now()]);
+
+            DB::table('trip_locations')->where('trip_id', $trip->id)->delete();
+            DB::table('trip_shares')->where('trip_id', $trip->id)
+                ->whereNull('revoked_at')->update(['revoked_at' => now()]);
+
+            $duration = round($trip->started_at->diffInSeconds($trip->ended_at) / 60, 2);
             return response()->json([
-                'message' => 'This trip is not active'
-            ], 409);
-        }
-
-        $trip->ended_at = now();
-        $trip->status = 'completed';
-        $trip->save();
-
-        $duration = round(
-            $trip->started_at->diffInSeconds($trip->ended_at) / 60,
-            2
-        );
-
-        return response()->json([
-            'message' => 'Trip completed successfully',
-            'actual_duration_minutes' => $duration,
-            'data' => $trip
-        ], 200);
+                'message' => 'Trip completed successfully',
+                'actual_duration_minutes' => $duration,
+                'data' => $trip,
+            ]);
+        });
     }
 
 

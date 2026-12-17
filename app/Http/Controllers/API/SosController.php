@@ -36,8 +36,8 @@ class SosController extends Controller
 
         // 1) Which trip? (given trip_id, or the user's current unfinished trip)
         $trip = isset($validated['trip_id'])
-            ? Trip::where('user_id', $user->id)->find($validated['trip_id'])
-            : Trip::where('user_id', $user->id)->whereNull('ended_at')->latest('id')->first();
+            ? Trip::where('user_id', $user->id)->whereNull('ended_at')->whereIn('status', ['active', 'emergency'])->find($validated['trip_id'])
+            : Trip::where('user_id', $user->id)->whereNull('ended_at')->whereIn('status', ['active', 'emergency'])->latest('id')->first();
 
         if (isset($validated['trip_id']) && !$trip) {
             return response()->json(['message' => 'Trip not found.'], 404);
@@ -57,28 +57,30 @@ class SosController extends Controller
             ], 422);
         }
 
-        // 3) Last known location: request -> trip's last location -> trip start
-        $latitude = $validated['latitude'] ?? $trip?->last_latitude ?? $trip?->start_latitude;
-        $longitude = $validated['longitude'] ?? $trip?->last_longitude ?? $trip?->start_longitude;
-        $mapsLink = ($latitude !== null && $longitude !== null)
-            ? "https://www.google.com/maps?q={$latitude},{$longitude}"
-            : null;
-
         $presetMessage = $validated['message']
             ?? $user->sosPreference?->preset_message
             ?? 'I may be in danger and need help.';
 
-        [$alert, $recipients, $smsText, $trackingUrl] = DB::transaction(
-            function () use ($user, $trip, $contacts, $latitude, $longitude, $mapsLink, $presetMessage, $notifier) {
+        [$alert, $recipients, $smsText, $trackingUrl, $trip, $latitude, $longitude, $mapsLink] = DB::transaction(
+            function () use ($user, $trip, $contacts, $validated, $presetMessage, $notifier) {
                 $trackingUrl = null;
 
                 // 4) Mark the trip as Emergency + save last known location
+                if ($trip) {
+                    $trip = Trip::whereKey($trip->id)->whereNull('ended_at')
+                        ->whereIn('status', ['active', 'emergency'])->lockForUpdate()->first();
+                }
+                $latitude = $validated['latitude'] ?? $trip?->last_latitude;
+                $longitude = $validated['longitude'] ?? $trip?->last_longitude;
+                $mapsLink = $latitude !== null && $longitude !== null
+                    ? "https://www.google.com/maps?q={$latitude},{$longitude}" : null;
                 if ($trip) {
                     $trip->forceFill([
                         'status' => 'emergency',
                         'last_latitude' => $latitude,
                         'last_longitude' => $longitude,
-                        'last_location_at' => $latitude !== null ? now() : $trip->last_location_at,
+                        'last_location_at' => isset($validated['latitude'], $validated['longitude'])
+                            ? now() : $trip->last_location_at,
                     ])->save();
 
                     $trackingUrl = $trip->trackingUrl();
@@ -109,7 +111,7 @@ class SosController extends Controller
                     $recipients[] = $notifier->notifyContact($alert, $contact, $smsText);
                 }
 
-                return [$alert, $recipients, $smsText, $trackingUrl];
+                return [$alert, $recipients, $smsText, $trackingUrl, $trip, $latitude, $longitude, $mapsLink];
             }
         );
 
@@ -275,7 +277,7 @@ class SosController extends Controller
         $trip = $alert->trip_id ? Trip::find($alert->trip_id) : null;
 
         if ($trip && $trip->status === 'emergency') {
-            $trip->update(['status' => $trip->ended_at ? 'completed' : 'active']);
+            Trip::whereKey($trip->id)->whereNull('ended_at')->where('status', 'emergency')->update(['status' => 'active']);
         }
 
         return response()->json([
@@ -292,33 +294,36 @@ class SosController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
         ]);
 
-        $trip = Trip::where('user_id', $request->user()->id)->find($id);
-
-        if (!$trip) {
-            return response()->json(['message' => 'Trip not found.'], 404);
-        }
-
-        $trip->forceFill([
-            'last_latitude' => $validated['latitude'],
-            'last_longitude' => $validated['longitude'],
-            'last_location_at' => now(),
-        ])->save();
-
-        return response()->json([
-            'message' => 'Location updated.',
-            'trip_id' => $trip->id,
-            'status' => $trip->status,
-            'last_location_at' => $trip->last_location_at,
-            'tracking_url' => $trip->trackingUrl(),
-        ]);
+        return DB::transaction(function () use ($request, $id, $validated) {
+            $trip = Trip::where('user_id', $request->user()->id)->lockForUpdate()->find($id);
+            if (!$trip) {
+                return response()->json(['message' => 'Trip not found.'], 404);
+            }
+            if ($trip->ended_at || !in_array($trip->status, ['active', 'emergency'], true)) {
+                return response()->json(['message' => 'Trip has ended.'], 410);
+            }
+            $trip->forceFill([
+                'last_latitude' => $validated['latitude'],
+                'last_longitude' => $validated['longitude'],
+                'last_location_at' => now(),
+            ])->save();
+            return response()->json([
+                'message' => 'Location updated.',
+                'trip_id' => $trip->id,
+                'status' => $trip->status,
+                'last_location_at' => $trip->last_location_at,
+                'tracking_url' => $trip->trackingUrl(),
+            ])->header('Cache-Control', 'no-store');
+        });
     }
 
     public function track(string $token)
     {
-        $trip = Trip::with('user:id,name')->where('tracking_token', $token)->first();
+        $trip = Trip::with('user:id,name')->where('tracking_token', $token)
+            ->whereNull('ended_at')->whereIn('status', ['active', 'emergency'])->first();
 
         if (!$trip) {
-            return response()->json(['message' => 'Tracking link is invalid.'], 404);
+            return response()->json(['message' => 'Tracking link expired or invalid.'], 410)->header('Cache-Control', 'no-store');
         }
 
         $hasLocation = $trip->last_latitude !== null && $trip->last_longitude !== null;
@@ -329,6 +334,7 @@ class SosController extends Controller
             'is_emergency' => $trip->status === 'emergency',
             'from' => $trip->start_location,
             'to' => $trip->destination,
+            'route_polyline' => $trip->route_polyline,
             'last_known_location' => [
                 'latitude' => $trip->last_latitude,
                 'longitude' => $trip->last_longitude,
@@ -337,6 +343,6 @@ class SosController extends Controller
                     ? "https://www.google.com/maps?q={$trip->last_latitude},{$trip->last_longitude}"
                     : null,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 }

@@ -38,7 +38,8 @@ Route::post(
     ->name('notifications.acknowledge.store');
 
 // Public SOS pages (links inside the SOS message). Both read their data from /api.
-Route::get('/track/{token}', fn (string $token) => view('sos.track', ['token' => $token]))
+Route::get('/track/{token}', fn (string $token) => response()->view('sos.track', ['token' => $token])
+    ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'strict-origin'))
     ->where('token', '[A-Za-z0-9]{40}')
     ->name('sos.track');
 
@@ -143,7 +144,10 @@ Route::middleware('auth')->group(function () {
 
     // Trip Planner
     Route::get('/trip-planner', function () {
-        return view('trips.index');
+        return view('trips.index', [
+            'sharingContacts' => Auth::user()->trustedContacts()->whereNotNull('phone_verified_at')
+                ->whereNotNull('telegram_chat_id')->orderBy('priority_order')->get(['id', 'name']),
+        ]);
     })->name('trips.index');
 
     // Trip History
