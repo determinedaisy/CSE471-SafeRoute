@@ -6,14 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\ReportVerification;
 use App\Models\SafetyCategory;
 use App\Models\SafetyReport;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class ReportController extends Controller
 {
-    // Votes needed to verify or reject a report (kept at 1 so two test users can demo it).
-    private const VERIFY_THRESHOLD = 1;
+    private function isAdmin(Request $request): bool
+    {
+        return $request->user()?->role === 'admin';
+    }
 
     // The incident cannot be in the future (compared in Dhaka time).
     private function assertNotFuture(string $date, string $time): void
@@ -34,13 +37,29 @@ class ReportController extends Controller
         return SafetyReport::SEVERITY[$name ?? ''] ?? 1;
     }
 
+    // "Other" lets the user type their own category. Any other category ignores the text.
+    private function customCategoryFor(int $categoryId, ?string $text): ?string
+    {
+        $isOther = SafetyCategory::where('id', $categoryId)->where('name', 'Other')->exists();
+        if (! $isOther) {
+            return null;
+        }
+
+        $text = trim((string) $text);
+        if ($text === '') {
+            throw ValidationException::withMessages(['custom_category' => 'Please type your category.']);
+        }
+
+        return $text;
+    }
+
     // GET /categories
     public function categories()
     {
         return SafetyCategory::orderBy('name')->get(['id', 'name']);
     }
 
-    // GET /reports  (the logged-in user's own reports)
+    // GET /reports  (always the caller's OWN reports, admins included)
     public function index(Request $request)
     {
         return SafetyReport::with('category:id,name')
@@ -49,31 +68,53 @@ class ReportController extends Controller
             ->get();
     }
 
-    // GET /reports/pending  (other people's pending reports this user has not voted on)
-    public function pending(Request $request)
+    // GET /reports/review?status=pending|verified|rejected|all  (ADMIN ONLY)
+    // Every commuter's reports, with who posted them and what the admin decided.
+    public function review(Request $request)
     {
-        $uid = $request->user()->id;
+        abort_unless($this->isAdmin($request), 403, 'Admin access required.');
 
-        return SafetyReport::with('category:id,name')
-            ->where('status', 'pending')
-            ->where('user_id', '!=', $uid)
-            ->whereDoesntHave('verifications', fn ($q) => $q->where('verified_by', $uid))
-            ->latest('id')
-            ->limit(20)
-            ->get();
+        $status = $request->input('status', 'pending');
+        abort_unless(in_array($status, ['pending', 'verified', 'rejected', 'all'], true), 422, 'status must be pending, verified, rejected or all.');
+
+        $query = SafetyReport::with(['category:id,name', 'user:id,name,email,phone']);
+        if ($status !== 'all') {
+            $query->where('status', $status);
+        }
+        $reports = $query->latest('id')->limit(200)->get();
+
+        $votes  = ReportVerification::whereIn('report_id', $reports->pluck('id'))->latest('id')->get()->unique('report_id')->keyBy('report_id');
+        $admins = User::whereIn('id', $votes->pluck('verified_by'))->pluck('name', 'id');
+
+        return response()->json([
+            'counts'  => SafetyReport::selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status'),
+            'reports' => $reports->map(function ($r) use ($votes, $admins) {
+                $v = $votes->get($r->id);
+
+                return array_merge($r->toArray(), ['review' => $v ? [
+                    'decision' => $v->status,
+                    'remarks'  => $v->remarks,
+                    'by'       => $admins[$v->verified_by] ?? null,
+                    'at'       => $v->updated_at?->toIso8601String(),
+                ] : null]);
+            })->values(),
+        ]);
     }
 
-    // GET /reports/{report}
-    public function show(SafetyReport $report)
+    // GET /reports/{report}  (the owner, or an admin)
+    public function show(Request $request, SafetyReport $report)
     {
+        abort_unless($report->user_id === $request->user()->id || $this->isAdmin($request), 403, 'You can only view your own reports.');
+
         return $report->load('category:id,name');
     }
 
-    // POST /reports  (always starts as pending)
+    // POST /reports  (always starts as pending until an admin approves it)
     public function store(Request $request)
     {
         $data = $request->validate([
             'category_id'          => 'required|exists:safety_categories,id',
+            'custom_category'      => 'nullable|string|max:60',
             'description'          => 'required|string|max:500',
             'incident_date'        => 'required|date_format:Y-m-d',
             'incident_time'        => 'required|date_format:H:i',
@@ -90,6 +131,7 @@ class ReportController extends Controller
         $report = SafetyReport::create([
             'user_id'              => $request->user()->id,
             'category_id'          => $data['category_id'],
+            'custom_category'      => $this->customCategoryFor((int) $data['category_id'], $data['custom_category'] ?? null),
             'description'          => $data['description'],
             'incident_date'        => $data['incident_date'],
             'incident_time'        => $data['incident_time'],
@@ -112,6 +154,7 @@ class ReportController extends Controller
 
         $data = $request->validate([
             'category_id'          => 'sometimes|exists:safety_categories,id',
+            'custom_category'      => 'nullable|string|max:60',
             'description'          => 'sometimes|string|max:500',
             'incident_date'        => 'sometimes|date_format:Y-m-d',
             'incident_time'        => 'sometimes|date_format:H:i',
@@ -136,6 +179,12 @@ class ReportController extends Controller
         if (isset($data['category_id'])) {
             $fields['severity'] = $this->severityFor((int) $data['category_id']);
         }
+        if (isset($data['category_id']) || array_key_exists('custom_category', $data)) {
+            $fields['custom_category'] = $this->customCategoryFor(
+                (int) ($data['category_id'] ?? $report->category_id),
+                $data['custom_category'] ?? $report->custom_category
+            );
+        }
         if (array_key_exists('ai_edited', $data)) {
             $fields['ai_edited'] = (bool) $data['ai_edited'];
             $fields['original_description'] = $fields['ai_edited']
@@ -143,7 +192,7 @@ class ReportController extends Controller
                 : null;
         }
 
-        $report->verifications()->delete();   // old votes no longer apply to the edited report
+        $report->verifications()->delete();   // the old admin decision no longer applies to the edited report
         $report->update($fields + ['status' => 'pending']);
 
         return $report->fresh()->load('category:id,name');
@@ -159,11 +208,11 @@ class ReportController extends Controller
         return response()->json(['message' => 'Report deleted']);
     }
 
-    // POST /reports/{report}/verify  (community verification)
+    // POST /reports/{report}/verify  (ADMIN ONLY)
+    // confirmed = approve and publish on the heatmap, rejected = keep it off the heatmap.
     public function verify(Request $request, SafetyReport $report)
     {
-        abort_if($report->user_id === $request->user()->id, 403, 'You cannot verify your own report.');
-        abort_if($report->status !== 'pending', 409, 'This report has already been reviewed.');
+        abort_unless($this->isAdmin($request), 403, 'Only an admin can approve or reject reports.');
 
         $data = $request->validate([
             'status'  => 'required|in:confirmed,rejected',
@@ -172,18 +221,14 @@ class ReportController extends Controller
 
         ReportVerification::updateOrCreate(
             ['report_id' => $report->id, 'verified_by' => $request->user()->id],
-            $data
+            ['status' => $data['status'], 'remarks' => $data['remarks'] ?? null]
         );
 
-        if ($report->verifications()->where('status', 'confirmed')->count() >= self::VERIFY_THRESHOLD) {
-            $report->update(['status' => 'verified']);
-        } elseif ($report->verifications()->where('status', 'rejected')->count() >= self::VERIFY_THRESHOLD) {
-            $report->update(['status' => 'rejected']);
-        }
+        $report->update(['status' => $data['status'] === 'confirmed' ? 'verified' : 'rejected']);
 
         return response()->json([
-            'message'       => 'Vote recorded',
-            'report_status' => $report->fresh()->status,
+            'message'       => $data['status'] === 'confirmed' ? 'Report approved and published.' : 'Report rejected.',
+            'report_status' => $report->status,
         ]);
     }
 }

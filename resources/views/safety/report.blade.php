@@ -12,7 +12,7 @@
 
     <div class="sf-search">
         <span>&#128269;</span>
-        <input type="text" id="searchBox" placeholder="Search for Location">
+        <input type="text" id="searchBox" autocomplete="off" placeholder="Search for Location">
         <button type="button" id="searchBtn" aria-label="Search">&rarr;</button>
     </div>
 
@@ -27,14 +27,13 @@
         <div class="sf-tabs">
             <button type="button" class="sf-tab on" data-tab="file">File</button>
             <button type="button" class="sf-tab" data-tab="mine">My reports</button>
-            <button type="button" class="sf-tab" data-tab="verify">Verify</button>
         </div>
 
         {{-- FILE / EDIT --}}
         <div id="tab-file">
             <div class="sf-field">
                 <div class="sf-label"><div class="lt"><span class="ic">&#128205;</span>Location Details</div></div>
-                <input class="sf-input" id="location" placeholder="Tap the map to drop a pin" readonly>
+                <input class="sf-input" id="location" type="text" autocomplete="off" placeholder="Search a place, or tap the map to drop a pin">
             </div>
 
             <div class="sf-field">
@@ -60,6 +59,7 @@
             <div class="sf-field">
                 <div class="sf-label"><div class="lt"><span class="ic">&#9888;</span>Category</div></div>
                 <select class="sf-select" id="category"><option value="">Choose a category</option></select>
+                <input class="sf-input" id="customCategory" type="text" maxlength="60" autocomplete="off" placeholder="Type your category (e.g. Stray dogs)" style="display:none;margin-top:8px">
             </div>
 
             <div class="sf-field">
@@ -78,12 +78,6 @@
             <ul class="sf-list" id="mineList"></ul>
         </div>
 
-        {{-- COMMUNITY VERIFICATION --}}
-        <div id="tab-verify" style="display:none">
-            <p class="sf-empty" style="margin-top:0">Reports from other people stay pending until the community confirms them.</p>
-            <ul class="sf-list" id="verifyList"></ul>
-            <div class="sf-msg" id="verifyMsg"></div>
-        </div>
     </div>
 </div>
 @endsection
@@ -91,6 +85,7 @@
 @push('scripts')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+@include('safety._autocomplete')
 <script>
 (function () {
     const CSRF = "{{ csrf_token() }}";
@@ -134,6 +129,7 @@
     let aiEdited = false;
     let aiOriginal = null;
     let lastPlace = null;
+    let pinAddress = '';   // what gets saved as the report's address (the location box is only a search box)
 
     async function reverse(la, lo) {
         try {
@@ -152,8 +148,12 @@
         } else {
             marker.setLatLng([la, lo]);
         }
+        pinAddress = address || '';
         $('location').value = address || 'Finding address...';
-        if (!address) $('location').value = await reverse(la, lo);
+        if (!address) {
+            const found = await reverse(la, lo);
+            if (lat === la && lng === lo) { pinAddress = found; $('location').value = found; }   // skip if the pin moved meanwhile
+        }
     }
 
     map.on('click', (e) => setPin(e.latlng.lat, e.latlng.lng));
@@ -167,20 +167,35 @@
         }
     }
 
-    async function search() {
-        const q = $('searchBox').value.trim();
+    function goTo(j) {
+        focusPlace(j);
+        lastPlace = j;
+        $('searchBox').value = j.label;
+        setPin(j.lat, j.lng, j.label);
+    }
+
+    async function search(q) {
+        q = (q || $('searchBox').value).trim();
         if (!q) return;
         try {
-            const j = await api('/geo/search?q=' + encodeURIComponent(q));
-            focusPlace(j);
-            lastPlace = j;
-            setPin(j.lat, j.lng, j.label);
+            goTo(await api('/geo/search?q=' + encodeURIComponent(q)));
         } catch (e) {
             say($('msg'), e.message, 'err');
         }
     }
-    $('searchBtn').addEventListener('click', search);
-    $('searchBox').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+    $('searchBtn').addEventListener('click', () => search());
+
+    // Both the top bar and the card's Location Details box search as you type.
+    const suggestOpts = {
+        url: BASE + '/geo/suggest',
+        bias: () => ({ lat: map.getCenter().lat, lng: map.getCenter().lng }),
+        onPick: goTo,
+        onEnter: search,
+    };
+    sfAutocomplete($('searchBox'), suggestOpts);
+    sfAutocomplete($('location'), suggestOpts);
+    // Leaving the card box without choosing a place puts the pin's address back.
+    $('location').addEventListener('blur', () => { setTimeout(() => { if (lat !== null) $('location').value = pinAddress; }, 200); });
 
     $('locateBtn').addEventListener('click', () => {
         if (marker) {
@@ -246,10 +261,31 @@
     }
 
     // ---------- categories ----------
+    let otherId = null;
+
+    function toggleCustom() {
+        const on = otherId !== null && String($('category').value) === String(otherId);
+        $('customCategory').style.display = on ? '' : 'none';
+        if (!on) $('customCategory').value = '';
+        else $('customCategory').focus();
+    }
+    $('category').addEventListener('change', toggleCustom);
+
+    // "Other" in the database is shown as "Others" and always sits last in the list.
     api('/categories').then((list) => {
+        const other = list.find((c) => c.name === 'Other');
+        otherId = other ? other.id : null;
+        const rest = list.filter((c) => c.name !== 'Other');
         $('category').innerHTML = '<option value="">Choose a category</option>' +
-            list.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+            rest.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') +
+            (other ? '<option value="' + other.id + '">Others (type your own)</option>' : '');
     }).catch(() => say($('msg'), 'Could not load categories.', 'err'));
+
+    // Shows "Others: Stray dogs" for custom categories.
+    function catName(r) {
+        const n = r.category ? r.category.name : '';
+        return n === 'Other' ? (r.custom_category ? 'Others: ' + r.custom_category : 'Others') : n;
+    }
 
     // ---------- form ----------
     function resetForm() {
@@ -262,7 +298,9 @@
         $('cancelEdit').style.display = 'none';
         $('description').value = '';
         $('category').value = '';
+        toggleCustom();
         $('location').value = '';
+        pinAddress = '';
         datePicker.setDate(new Date(), true);
         nowTime();
         if (marker) { map.removeLayer(marker); marker = null; }
@@ -274,6 +312,8 @@
         if (lat === null) return say($('msg'), 'Drop a pin on the map first.', 'err');
         if (!time) return say($('msg'), 'Enter a valid time.', 'err');
         if (!$('category').value) return say($('msg'), 'Choose a category.', 'err');
+        const custom = $('customCategory').value.trim();
+        if (String($('category').value) === String(otherId) && !custom) return say($('msg'), 'Type your category.', 'err');
         if (!$('description').value.trim()) return say($('msg'), 'Describe what happened.', 'err');
 
         const body = {
@@ -283,8 +323,9 @@
             incident_time: time,
             latitude: Number(lat.toFixed(7)),
             longitude: Number(lng.toFixed(7)),
-            address: $('location').value.slice(0, 255),
+            address: pinAddress.slice(0, 255),
         };
+        if (String($('category').value) === String(otherId)) body.custom_category = custom;
         if (aiEdited) {
             body.ai_edited = true;
             body.original_description = (aiOriginal || '').slice(0, 500);
@@ -294,10 +335,10 @@
         try {
             if (editingId) {
                 await api('/reports/' + editingId, { method: 'PUT', body: body });
-                say($('msg'), 'Report updated. It is pending verification again.', 'ok');
+                say($('msg'), 'Report updated. It is waiting for admin approval again.', 'ok');
             } else {
                 await api('/reports', { method: 'POST', body: body });
-                say($('msg'), 'Report submitted. It is pending community verification.', 'ok');
+                say($('msg'), 'Report submitted. It is waiting for admin approval before it appears on the heatmap.', 'ok');
             }
             resetForm();
             loadMine();
@@ -346,8 +387,8 @@
         if (!mine.length) { $('mineList').innerHTML = '<li class="sf-empty">You have not filed any reports yet.</li>'; return; }
         $('mineList').innerHTML = mine.map((r) =>
             '<li class="sf-item" data-id="' + r.id + '">' +
-            '<span class="sf-status ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
-            '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
+            '<span class="sf-status ' + esc(r.status) + '">' + esc(r.status === 'verified' ? 'approved' : r.status) + '</span>' +
+            '<strong>' + esc(catName(r)) + '</strong><br>' + esc(r.description) +
             '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
             '<div class="row"><button type="button" data-act="edit">Edit</button>' +
             '<button type="button" class="danger" data-act="del">Delete</button></div></li>'
@@ -378,6 +419,8 @@
             $('submitBtn').textContent = 'Save changes';
             $('cancelEdit').style.display = '';
             $('category').value = r.category_id;
+            toggleCustom();
+            $('customCategory').value = r.custom_category || '';
             $('description').value = r.description;
             datePicker.setDate(r.incident_date, true);
             setTime(r.incident_time);
@@ -386,48 +429,11 @@
         }
     });
 
-    // ---------- community verification ----------
-    let pendingList = [];
-
-    async function loadPending() {
-        try {
-            pendingList = await api('/reports/pending');
-        } catch (e) {
-            $('verifyList').innerHTML = '<li class="sf-empty">' + esc(e.message) + '</li>';
-            return;
-        }
-        if (!pendingList.length) { $('verifyList').innerHTML = '<li class="sf-empty">Nothing waiting for verification.</li>'; return; }
-        $('verifyList').innerHTML = pendingList.map((r) =>
-            '<li class="sf-item" data-id="' + r.id + '">' +
-            '<strong>' + esc(r.category ? r.category.name : '') + '</strong><br>' + esc(r.description) +
-            '<small>' + esc(fmtWhen(r)) + ' &middot; ' + esc(r.address || '') + '</small>' +
-            '<div class="row"><button type="button" class="good" data-vote="confirmed">Confirm</button>' +
-            '<button type="button" class="danger" data-vote="rejected">Reject</button></div></li>'
-        ).join('');
-    }
-
-    $('verifyList').addEventListener('click', async (e) => {
-        const li = e.target.closest('.sf-item');
-        if (!li) return;
-        const r = pendingList.find((x) => String(x.id) === li.dataset.id);
-        if (!r) return;
-        const vote = e.target.dataset.vote;
-        if (!vote) { map.setView([parseFloat(r.latitude), parseFloat(r.longitude)], 17); return; }
-        try {
-            const res = await api('/reports/' + r.id + '/verify', { method: 'POST', body: { status: vote } });
-            say($('verifyMsg'), 'Vote recorded. Report is now ' + res.report_status + '.', 'ok');
-            loadPending();
-        } catch (err) {
-            say($('verifyMsg'), err.message, 'err');
-        }
-    });
-
     // ---------- tabs ----------
     function showTab(name) {
-        ['file', 'mine', 'verify'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
+        ['file', 'mine'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
         document.querySelectorAll('.sf-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
         if (name === 'mine') loadMine();
-        if (name === 'verify') loadPending();
     }
     document.querySelectorAll('.sf-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 

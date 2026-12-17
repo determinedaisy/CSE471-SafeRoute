@@ -167,6 +167,16 @@
                 Open Reporting &rarr;
             </a>
         </div>
+        @if(auth()->user()?->role === 'admin')
+        <div class="dashboard-card">
+            <div class="icon">&#10003;</div>
+            <h3>Review Reports</h3>
+            <p>See which commuter filed each report, then approve it for the heatmap or reject it.</p>
+            <a href="{{ route('safety.admin.reports') }}" class="dashboard-link">
+                Open Review Queue &rarr;
+            </a>
+        </div>
+        @endif
 
         {{-- Safety Heatmap --}}
         <div class="dashboard-card">
