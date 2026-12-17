@@ -359,5 +359,24 @@
         "telegram_link_expires_at": null,
         "push_registration_token_hash": null,
         "push_registration_expires_at": null
+    },
+    {
+        "id": 21,
+        "user_id": 4,
+        "name": "Ramina Siddika",
+        "phone": "+8801884959230",
+        "email": "ramina.siddika@gmail.com",
+        "created_at": "2026-12-17 14:14:20",
+        "updated_at": "2026-12-17 14:15:46",
+        "relationship": "Family",
+        "priority_order": 1,
+        "is_selected_for_sos": 1,
+        "phone_verified_at": "2026-12-17 14:14:42",
+        "telegram_chat_id": null,
+        "telegram_linked_at": "2026-12-17 14:15:14",
+        "telegram_link_token_hash": null,
+        "telegram_link_expires_at": null,
+        "push_registration_token_hash": null,
+        "push_registration_expires_at": null
     }
 ]
