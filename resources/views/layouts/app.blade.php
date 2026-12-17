@@ -354,6 +354,13 @@
                         Safety Heatmap
                     </a>
 
+                    {{-- Safer Routes --}}
+                    <a href="{{ route('safety.safer-routes') }}"
+                       class="{{ request()->routeIs('safety.safer-routes') ? 'active' : '' }}">
+                        <span class="nav-icon">&#10148;</span>
+                        Safer Routes
+                    </a>
+
                     {{-- Area Risk Summary --}}
                     <a href="{{ route('risk-summary.index') }}"
                        class="{{ request()->routeIs('risk-summary.*') ? 'active' : '' }}">

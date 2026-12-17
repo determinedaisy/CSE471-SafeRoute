@@ -4,12 +4,14 @@ use App\Http\Controllers\API\GeminiController;
 use App\Http\Controllers\API\GeoController;
 use App\Http\Controllers\API\HeatmapController;
 use App\Http\Controllers\API\ReportController;
+use App\Http\Controllers\Safety\SaferRouteController;
 use Illuminate\Support\Facades\Route;
 
 // Browser pages (session login) plus the JSON endpoints those pages call.
 Route::middleware('auth')->prefix('safety')->name('safety.')->group(function () {
     Route::view('/report', 'safety.report')->name('report');
     Route::view('/heatmap', 'safety.heatmap')->name('heatmap');
+    Route::view('/safer-routes', 'safety.safer-routes')->name('safer-routes');
     Route::view('/admin/reports', 'safety.admin')->middleware('admin')->name('admin.reports');
 
     Route::prefix('data')->group(function () {
@@ -22,6 +24,8 @@ Route::middleware('auth')->prefix('safety')->name('safety.')->group(function () 
 
         Route::get('/reports/review', [ReportController::class, 'review'])->middleware('admin');
         Route::post('/reports/{report}/verify', [ReportController::class, 'verify'])->whereNumber('report')->middleware('admin');
+
+        Route::post('/safer-routes', [SaferRouteController::class, 'compare'])->middleware('throttle:20,1');
 
         Route::get('/heatmap', [HeatmapController::class, 'index']);
         Route::get('/heatmap/area', [HeatmapController::class, 'area']);

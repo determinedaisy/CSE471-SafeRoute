@@ -178,6 +178,16 @@
         </div>
         @endif
 
+        {{-- Safer Routes --}}
+        <div class="dashboard-card">
+            <div class="icon">&#10148;</div>
+            <h3>Safer Routes</h3>
+            <p>Compare the fastest route with the safest one, scored against verified reports.</p>
+            <a href="{{ route('safety.safer-routes') }}" class="dashboard-link">
+                Compare Routes &rarr;
+            </a>
+        </div>
+
         {{-- Safety Heatmap --}}
         <div class="dashboard-card">
             <div class="icon">&#9728;</div>
