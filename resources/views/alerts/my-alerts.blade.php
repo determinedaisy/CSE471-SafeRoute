@@ -427,15 +427,17 @@ document.addEventListener('DOMContentLoaded', function () {
         `;
     }
 
-    function responseLabel(response) {
-        const labels = {
-            received: 'Received',
-            responding: 'Responding',
-            unable_to_help: 'Unable to help'
-        };
+function responseLabel(response) {
+    const labels = {
+        tracking: "I'm tracking you",
+        on_my_way: "I'm on my way",
+        unable_to_help: 'Unable to help',
+        received: 'Received',
+        responding: 'Responding'
+    };
 
-        return labels[response] || 'Not acknowledged';
-    }
+    return labels[response] || 'Not acknowledged';
+}
 
     function renderAcknowledgements(notifications) {
         if (!notifications || notifications.length === 0) {

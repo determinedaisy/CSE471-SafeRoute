@@ -120,7 +120,7 @@ class AlertController extends Controller
     /**
      * Retrieve one alert belonging to the logged-in user.
      */
-    public function show(Request $request, $id)
+    public function show(Request $request,int $id)
     {
         $alert = SosAlert::where('user_id', $request->user()->id)
             ->with('notifications.trustedContact')
@@ -330,6 +330,8 @@ public function storeSms(Request $request)
         // SOS Button with SMS Alert: mark the current trip as Emergency and add
         // the commuter's name, last known location and live tracking link.
         [$trip, $trackingUrl] = $this->markTripEmergency($user, $latitude, $longitude);
+        $latitude = $latitude ?? $trip?->last_latitude;
+        $longitude = $longitude ?? $trip?->last_longitude;
         $message = $this->buildSosMessage($user, $baseMessage, $latitude, $longitude, $trackingUrl);
 
         [$alert, $acknowledgementLinks, $pushQueue] = DB::transaction(
@@ -489,6 +491,8 @@ public function storeSms(Request $request)
         }
 
         [$trip, $trackingUrl] = $this->markTripEmergency($user, $latitude, $longitude);
+        $latitude = $latitude ?? $trip?->last_latitude;
+        $longitude = $longitude ?? $trip?->last_longitude;
         $message = $this->buildSosMessage($user, $validated['message'], $latitude, $longitude, $trackingUrl);
 
         $pushText = "🚨 {$message}\n\n"
@@ -571,29 +575,27 @@ public function storeSms(Request $request)
      */
     private function markTripEmergency($user, $latitude, $longitude): array
     {
-        $trip = Trip::where('user_id', $user->id)
-            ->whereNull('ended_at')
-            ->latest('id')
-            ->first();
-
-        if (!$trip) {
-            return [null, null];
-        }
-
-        $trip->forceFill([
-            'status' => 'emergency',
-            'last_latitude' => $latitude ?? $trip->last_latitude,
-            'last_longitude' => $longitude ?? $trip->last_longitude,
-            'last_location_at' => $latitude !== null ? now() : $trip->last_location_at,
-        ])->save();
-
-        return [$trip, $trip->trackingUrl()];
+        return DB::transaction(function () use ($user, $latitude, $longitude) {
+            $trip = Trip::where('user_id', $user->id)
+                ->whereNull('ended_at')->whereIn('status', ['active', 'emergency'])
+                ->latest('id')->lockForUpdate()->first();
+            if (!$trip) {
+                return [null, null];
+            }
+            $trip->forceFill([
+                'status' => 'emergency',
+                'last_latitude' => $latitude ?? $trip->last_latitude,
+                'last_longitude' => $longitude ?? $trip->last_longitude,
+                'last_location_at' => $latitude !== null && $longitude !== null ? now() : $trip->last_location_at,
+            ])->save();
+            return [$trip, $trip->trackingUrl()];
+        });
     }
 
     /**
      * SOS text: commuter's name + their message + last known location + live tracking link.
      */
-    private function buildSosMessage($user, string $message, $latitude, $longitude, ?string $trackingUrl): string
+    private function buildSosMessage( $user, string $message,float $latitude, float $longitude, ?string $trackingUrl): string
     {
         $text = "SOS ALERT from {$user->name}:\n" . $message;
 
