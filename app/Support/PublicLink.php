@@ -15,7 +15,7 @@ class PublicLink
     {
                 $base = config('services.sos.public_url')
             ?: env('PUBLIC_URL')
-            ?: 'https://airplane-application-distinguished-advice.trycloudflare.com';
+            ?: config('app.url', 'http://127.0.0.1:8000');
 
         return rtrim($base, '/') . '/' . ltrim($path, '/');
     }

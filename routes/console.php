@@ -10,6 +10,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('app:detect-missed-checkins')->everyMinute();
+Schedule::command('app:detect-missed-checkins')
+    ->everyTenSeconds()
+    ->withoutOverlapping(10)
+    ->runInBackground();
 
 Schedule::command('sos:escalate')->everyMinute();
