@@ -7,6 +7,10 @@ use App\Models\ReportVerification;
 use App\Models\SafetyCategory;
 use App\Models\SafetyReport;
 use App\Models\User;
+use App\Safety\Verification\ConfirmationRequester;
+use App\Safety\Verification\Models\Confirmation;
+use App\Safety\Verification\ReporterEligibility;
+use App\Safety\Verification\ReportVerifier;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -112,6 +116,12 @@ class ReportController extends Controller
     // POST /reports  (always starts as pending until an admin approves it)
     public function store(Request $request)
     {
+        // New accounts wait before reporting, and suspended reporters can't file (admins are exempt).
+        $eligibility = app(ReporterEligibility::class)->check($request->user());
+        if (! $eligibility['ok']) {
+            return response()->json(['message' => $eligibility['reason'], 'code' => $eligibility['code']], 403);
+        }
+
         $data = $request->validate([
             'category_id'          => 'required|exists:safety_categories,id',
             'custom_category'      => 'nullable|string|max:60',
@@ -145,6 +155,16 @@ class ReportController extends Controller
         ]);
 
         $report->setCustomCategory($custom);
+
+        // Ask consenting people who were near the incident to confirm it. Runs after the response is sent,
+        // and a failure here never affects the report that was just filed.
+        app()->terminating(function () use ($report) {
+            try {
+                app(ConfirmationRequester::class)->requestFor($report->fresh());
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
 
         return response()->json($report->load('category:id,name'), 201);
     }
@@ -196,6 +216,7 @@ class ReportController extends Controller
         }
 
         $report->verifications()->delete();   // the old admin decision no longer applies to the edited report
+        Confirmation::where('report_id', $report->id)->delete();   // nor do confirmations of the old version
         $report->update($fields + ['status' => 'pending']);
         $report->setCustomCategory($custom);
 
@@ -229,6 +250,9 @@ class ReportController extends Controller
         );
 
         $report->update(['status' => $data['status'] === 'confirmed' ? 'verified' : 'rejected']);
+        if ($data['status'] === 'confirmed') {
+            app(ReportVerifier::class)->celebrate($report);   // points + notification for the author
+        }
 
         return response()->json([
             'message'       => $data['status'] === 'confirmed' ? 'Report approved and published.' : 'Report rejected.',

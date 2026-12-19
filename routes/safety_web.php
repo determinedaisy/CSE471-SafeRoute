@@ -4,6 +4,8 @@ use App\Http\Controllers\API\GeminiController;
 use App\Http\Controllers\API\GeoController;
 use App\Http\Controllers\API\HeatmapController;
 use App\Http\Controllers\API\ReportController;
+use App\Http\Controllers\Safety\ConfirmationController;
+use App\Http\Controllers\Safety\ReporterStandingController;
 use App\Http\Controllers\Safety\SaferRouteController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +28,16 @@ Route::middleware('auth')->prefix('safety')->name('safety.')->group(function () 
         Route::post('/reports/{report}/verify', [ReportController::class, 'verify'])->whereNumber('report')->middleware('admin');
 
         Route::post('/safer-routes', [SaferRouteController::class, 'compare'])->middleware('throttle:20,1');
+
+        Route::get('/verification/me', [ReporterStandingController::class, 'me']);
+        Route::get('/verification/ranking', [ReporterStandingController::class, 'ranking']);
+
+        Route::get('/verification/consent', [ConfirmationController::class, 'consent']);
+        Route::put('/verification/consent', [ConfirmationController::class, 'saveConsent']);
+        Route::post('/verification/ping', [ConfirmationController::class, 'ping'])->middleware('throttle:30,60');
+        Route::get('/verification/notifications', [ConfirmationController::class, 'notifications']);
+        Route::post('/verification/notifications/read-all', [ConfirmationController::class, 'readAll']);
+        Route::post('/verification/reports/{report}/respond', [ConfirmationController::class, 'respond'])->whereNumber('report');
 
         Route::get('/heatmap', [HeatmapController::class, 'index']);
         Route::get('/heatmap/area', [HeatmapController::class, 'area']);

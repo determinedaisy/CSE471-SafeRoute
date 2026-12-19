@@ -88,6 +88,7 @@
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
 @include('safety._autocomplete')
+@include('safety._ping')
 <script>
 (function () {
     const BASE = "{{ url('/safety/data') }}";
