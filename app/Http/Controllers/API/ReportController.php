@@ -149,10 +149,21 @@ class ReportController extends Controller
         return $report->fresh()->load('category:id,name');
     }
 
-    // DELETE /reports/{report}  (owner only)
+    // DELETE /reports/{report}  (owner or admin)
     public function destroy(Request $request, SafetyReport $report)
     {
-        abort_if($report->user_id !== $request->user()->id, 403, 'You can only delete your own reports.');
+        $isAdmin = $request->user()->role === 'admin';
+        abort_if($report->user_id !== $request->user()->id && ! $isAdmin, 403, 'You can only delete your own reports.');
+
+        if ($isAdmin && $report->user_id !== $request->user()->id && $report->user?->email) {
+            try {
+                \Illuminate\Support\Facades\Mail::to($report->user->email)->send(
+                    \App\Mail\ReportStatusMail::fromReport($report, 'removed')
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Report removed email failed: ' . $e->getMessage());
+            }
+        }
 
         $report->delete();
 
@@ -177,6 +188,15 @@ class ReportController extends Controller
 
         if ($report->verifications()->where('status', 'confirmed')->count() >= self::VERIFY_THRESHOLD) {
             $report->update(['status' => 'verified']);
+            if ($report->user?->email) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($report->user->email)->send(
+                        \App\Mail\ReportStatusMail::fromReport($report, 'verified')
+                    );
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Report verified email failed: ' . $e->getMessage());
+                }
+            }
         } elseif ($report->verifications()->where('status', 'rejected')->count() >= self::VERIFY_THRESHOLD) {
             $report->update(['status' => 'rejected']);
         }

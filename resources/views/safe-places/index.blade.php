@@ -303,6 +303,114 @@
             height: 360px;
         }
     }
+
+    /* ---- additions: location bar, distance, picker map, errors ---- */
+    .sp-locbar {
+        background: #fff;
+        border: 1px solid #e7eeee;
+        border-radius: 13px;
+        padding: 16px 20px;
+        margin-bottom: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+    }
+
+    .sp-locbar .sp-input {
+        flex: 1;
+        min-width: 220px;
+    }
+
+    .sp-locstatus {
+        flex-basis: 100%;
+        font-size: 12px;
+        color: #5f7a7e;
+    }
+
+    .sp-banner {
+        display: none;
+        background: #fff7e6;
+        border: 1px solid #ffe0a3;
+        color: #8a5a00;
+        padding: 11px 16px;
+        border-radius: 10px;
+        margin-bottom: 16px;
+        font-size: 13px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .sp-banner.show {
+        display: flex;
+    }
+
+    .sp-dist {
+        display: inline-block;
+        background: #e6f4f4;
+        color: #075e68;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+    }
+
+    .sp-reason {
+        background: #f4f9f9;
+        border-left: 3px solid #087f83;
+        padding: 8px 12px;
+        border-radius: 6px;
+        margin-top: 8px;
+    }
+
+    #pickMap {
+        height: 240px;
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid #d6e4e4;
+        margin-bottom: 8px;
+    }
+
+    .sp-pick-search {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+
+    .sp-pick-search .sp-input {
+        flex: 1;
+    }
+
+    .sp-form-errors {
+        display: none;
+        background: #fef2f2;
+        color: #991b1b;
+        border: 1px solid #fecaca;
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        margin-bottom: 12px;
+    }
+
+    .sp-form-errors.show {
+        display: block;
+    }
+
+    .sp-form-errors ul {
+        margin: 0;
+        padding-left: 18px;
+    }
+
+    .sp-hint {
+        font-size: 12px;
+        color: #5f7a7e;
+        margin-top: 4px;
+    }
+
+    .sp-input[readonly] {
+        background: #f1f6f6;
+    }
 </style>
 @endpush
 
@@ -311,7 +419,7 @@
     <div class="sp-header">
         <div>
             <h1>Safe Places Directory</h1>
-            <p>Browse verified 24/7 pharmacies, police stations, hospitals, and safe shelters nearby.</p>
+            <p>Find 24/7 pharmacies, police stations, hospitals and safe shelters near you.</p>
         </div>
         <button type="button" class="sp-btn sp-btn-light" id="openSuggestModal">
             + Suggest a Safe Place
@@ -320,8 +428,24 @@
 
     <div id="spAlert" class="sp-alert"></div>
 
+    @if(Auth::user()->role === 'admin')
+        <div id="spPendingBanner" class="sp-banner">
+            <span id="spPendingText"></span>
+            <button type="button" class="sp-btn sp-btn-warn" id="reviewPendingBtn">Review waiting list</button>
+        </div>
+    @endif
+
+    {{-- Location: use GPS or search any place to centre the map and sort nearest first --}}
+    <div class="sp-locbar">
+        <input type="text" id="locQuery" class="sp-input" placeholder="Search a place or area to see safe places near it (e.g. Dhanmondi, Dhaka)">
+        <button type="button" class="sp-btn sp-btn-primary" id="locSearchBtn">Search location</button>
+        <button type="button" class="sp-btn sp-btn-outline" id="locMeBtn">Use my location</button>
+        <button type="button" class="sp-btn sp-btn-outline" id="locClearBtn" style="display:none;">Clear</button>
+        <div class="sp-locstatus" id="locStatus">Allow location access or search a place to see the nearest safe places first.</div>
+    </div>
+
     <div class="sp-filters">
-        <input type="text" id="filterArea" class="sp-input" placeholder="Search by area, road, or place name...">
+        <input type="text" id="filterArea" class="sp-input" placeholder="Filter by name, road, or area...">
 
         <select id="filterCategory" class="sp-select">
             <option value="all">All Categories</option>
@@ -343,7 +467,7 @@
             </select>
         @endif
 
-        <button type="button" class="sp-btn sp-btn-primary" id="applyFilters">Search</button>
+        <button type="button" class="sp-btn sp-btn-primary" id="applyFilters">Filter</button>
     </div>
 
     <div class="sp-layout">
@@ -362,19 +486,42 @@
     <div class="sp-modal">
         <h2>Suggest a Safe Place</h2>
         <p class="sp-meta" style="margin-bottom: 14px;">
-            Submissions are reviewed by an admin before appearing in the public directory.
-            Tip: Click anywhere on the map first to auto-fill coordinates.
+            Search for the place or click the map to drop a pin. An admin reviews every suggestion
+            before it appears in the directory.
         </p>
 
-        <form id="suggestForm">
+        <div id="suggestErrors" class="sp-form-errors"></div>
+
+        <form id="suggestForm" novalidate>
+            <div class="sp-form-group">
+                <label>Location on map *</label>
+                <div class="sp-pick-search">
+                    <input type="text" id="pickQuery" class="sp-input" placeholder="Search an address or place...">
+                    <button type="button" class="sp-btn sp-btn-outline" id="pickSearchBtn">Search</button>
+                </div>
+                <div id="pickMap"></div>
+                <div class="sp-hint" id="pickHint">Click the map to drop a pin. You can drag the pin to adjust it.</div>
+            </div>
+
+            <div class="sp-coord-row">
+                <div class="sp-form-group">
+                    <label for="spLat">Latitude</label>
+                    <input type="text" id="spLat" class="sp-input" readonly placeholder="Drop a pin">
+                </div>
+                <div class="sp-form-group">
+                    <label for="spLng">Longitude</label>
+                    <input type="text" id="spLng" class="sp-input" readonly placeholder="Drop a pin">
+                </div>
+            </div>
+
             <div class="sp-form-group">
                 <label for="spName">Place Name *</label>
-                <input type="text" id="spName" class="sp-input" required placeholder="e.g. Dhanmondi Police Station">
+                <input type="text" id="spName" class="sp-input" maxlength="255" placeholder="e.g. Dhanmondi Police Station">
             </div>
 
             <div class="sp-form-group">
                 <label for="spCategory">Category *</label>
-                <select id="spCategory" class="sp-select" required>
+                <select id="spCategory" class="sp-select">
                     <option value="police_station">Police Station</option>
                     <option value="hospital">Hospital</option>
                     <option value="pharmacy">24/7 Pharmacy</option>
@@ -386,34 +533,29 @@
             </div>
 
             <div class="sp-form-group">
-                <label for="spAddress">Address *</label>
-                <input type="text" id="spAddress" class="sp-input" required placeholder="e.g. Road 6, Dhanmondi, Dhaka">
+                <label for="spAddress">Address * (filled in from the pin, you can edit it)</label>
+                <input type="text" id="spAddress" class="sp-input" maxlength="255" placeholder="e.g. Road 6, Dhanmondi, Dhaka">
             </div>
 
-            <div class="sp-coord-row">
-                <div class="sp-form-group">
-                    <label for="spLat">Latitude *</label>
-                    <input type="number" step="any" id="spLat" class="sp-input" required value="23.7465">
-                </div>
-                <div class="sp-form-group">
-                    <label for="spLng">Longitude *</label>
-                    <input type="number" step="any" id="spLng" class="sp-input" required value="90.3760">
-                </div>
+            <div class="sp-form-group">
+                <label for="spHours">Opening Hours</label>
+                <input type="text" id="spHours" class="sp-input" maxlength="255" placeholder="e.g. Open 24 hours, or 8 PM - 2 AM">
             </div>
 
             <div class="sp-form-group">
                 <label for="spPhone">Emergency / Contact Phone</label>
-                <input type="text" id="spPhone" class="sp-input" placeholder="e.g. 01711000001">
+                <input type="text" id="spPhone" class="sp-input" maxlength="30" placeholder="e.g. 01711000001">
             </div>
 
             <div class="sp-form-group">
-                <label for="spDescription">Description / Notes</label>
-                <textarea id="spDescription" class="sp-textarea" rows="3" placeholder="Opening hours, security presence, lighting..."></textarea>
+                <label for="spReason">Why is this a safe place? * (at least 15 characters)</label>
+                <textarea id="spReason" class="sp-textarea" rows="3" maxlength="1000" placeholder="e.g. Open all night, well lit, security guard at the entrance..."></textarea>
+                <div class="sp-hint" id="reasonCount">0 / 15 minimum</div>
             </div>
 
             <div class="sp-actions" style="justify-content: flex-end;">
                 <button type="button" class="sp-btn sp-btn-outline" id="closeSuggestModal">Cancel</button>
-                <button type="submit" class="sp-btn sp-btn-primary">Submit Suggestion</button>
+                <button type="submit" class="sp-btn sp-btn-primary" id="submitSuggest">Submit Suggestion</button>
             </div>
         </form>
     </div>
@@ -427,23 +569,27 @@
     const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     const DATA_URL = @json(url('/safe-places/data'));
 
-    const map = L.map('spMap').setView([23.7465, 90.3760], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    // OpenStreetMap Nominatim (free geocoding, no API key). Keep to ~1 request/second.
+    const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
+    const GEOCODE_COUNTRY = 'bd';              // limit search to Bangladesh; set to '' to search worldwide
+    const DEFAULT_CENTER = [23.7465, 90.3760]; // Dhaka
+    const MIN_REASON_LENGTH = 15;
 
-    let markersLayer = L.layerGroup().addTo(map);
+    const hasLeaflet = typeof L !== 'undefined';
+    let map = null;
+    let markersLayer = null;
+    let originLayer = null;
     const markerMap = new Map();
 
-    map.on('click', function (e) {
-        document.getElementById('spLat').value = e.latlng.lat.toFixed(6);
-        document.getElementById('spLng').value = e.latlng.lng.toFixed(6);
-    });
+    // The point places are sorted by: the user's GPS position or a searched location.
+    let origin = null; // { lat, lng, label }
 
+    // ---------- helpers ----------
     function showAlert(message, type = 'ok') {
         const el = document.getElementById('spAlert');
         el.textContent = message;
         el.className = `sp-alert ${type}`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function escapeHtml(text) {
@@ -456,6 +602,153 @@
         return (cat || 'other').replace(/_/g, ' ');
     }
 
+    // fetch() wrapper that never throws on bad JSON and always returns { ok, status, data }.
+    async function apiRequest(url, method = 'GET', body = null) {
+        const options = {
+            method,
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        };
+        if (method !== 'GET') options.headers['X-CSRF-TOKEN'] = CSRF_TOKEN;
+        if (body !== null) {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+
+        try {
+            const res = await fetch(url, options);
+            let data = null;
+            try { data = await res.json(); } catch (e) { /* non-JSON response */ }
+            return { ok: res.ok, status: res.status, data };
+        } catch (networkError) {
+            console.error('Network error', networkError);
+            return { ok: false, status: 0, data: null };
+        }
+    }
+
+    // Turn a failed response into a list of readable messages.
+    function errorMessages(result, fallback) {
+        if (result.status === 0) return ['Could not reach the server. Is it running?'];
+        if (result.status === 419) return ['Your session expired. Please refresh the page and try again.'];
+        if (result.status === 401) return ['You are logged out. Please log in again.'];
+        if (result.status === 403) return [result.data?.message || 'You do not have permission to do that.'];
+        if (result.status === 422 && result.data?.errors) {
+            return Object.values(result.data.errors).flat();
+        }
+        if (result.status >= 500) {
+            return [`Server error (${result.status}): ${result.data?.message || 'check storage/logs/laravel.log'}`];
+        }
+        return [result.data?.message || fallback];
+    }
+
+    // ---------- OpenStreetMap Nominatim ----------
+    async function geocode(query) {
+        const params = new URLSearchParams({ format: 'jsonv2', limit: '1', q: query });
+        if (GEOCODE_COUNTRY) params.set('countrycodes', GEOCODE_COUNTRY);
+
+        const res = await fetch(`${NOMINATIM_URL}/search?${params.toString()}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error(`Location search failed (${res.status}).`);
+
+        const rows = await res.json();
+        if (!rows.length) return null;
+        return { lat: parseFloat(rows[0].lat), lng: parseFloat(rows[0].lon), label: rows[0].display_name };
+    }
+
+    async function reverseGeocode(lat, lng) {
+        const params = new URLSearchParams({ format: 'jsonv2', zoom: '18', lat: lat, lon: lng });
+        const res = await fetch(`${NOMINATIM_URL}/reverse?${params.toString()}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error(`Address lookup failed (${res.status}).`);
+        const row = await res.json();
+        return row.display_name || null;
+    }
+
+    // ---------- main directory map ----------
+    if (hasLeaflet) {
+        map = L.map('spMap').setView(DEFAULT_CENTER, 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        markersLayer = L.layerGroup().addTo(map);
+        originLayer = L.layerGroup().addTo(map);
+    } else {
+        showAlert('The map library could not be loaded (check your internet connection). The list still works.', 'err');
+    }
+
+    function setOrigin(lat, lng, label) {
+        origin = { lat, lng, label };
+        document.getElementById('locClearBtn').style.display = 'inline-block';
+        document.getElementById('locStatus').textContent =
+            `Showing the nearest safe places to: ${label || lat.toFixed(5) + ', ' + lng.toFixed(5)}`;
+
+        if (map) {
+            originLayer.clearLayers();
+            L.circleMarker([lat, lng], {
+                radius: 9, color: '#c2410c', weight: 3, fillColor: '#fb923c', fillOpacity: 0.9
+            }).addTo(originLayer).bindPopup('Your selected location');
+        }
+        loadSafePlaces();
+    }
+
+    function clearOrigin() {
+        origin = null;
+        if (originLayer) originLayer.clearLayers();
+        document.getElementById('locClearBtn').style.display = 'none';
+        document.getElementById('locStatus').textContent =
+            'Allow location access or search a place to see the nearest safe places first.';
+        loadSafePlaces();
+    }
+
+    function useMyLocation(silent = false) {
+        if (!navigator.geolocation) {
+            if (!silent) showAlert('Your browser does not support location access. Search for a place instead.', 'err');
+            return;
+        }
+        document.getElementById('locStatus').textContent = 'Getting your location...';
+
+        navigator.geolocation.getCurrentPosition(
+            (pos) => setOrigin(pos.coords.latitude, pos.coords.longitude, 'your current location'),
+            (err) => {
+                const reasons = {
+                    1: 'Location permission was denied. You can still search for a place above.',
+                    2: 'Your position could not be determined. Try searching for a place instead.',
+                    3: 'Getting your location timed out. Try again or search for a place.'
+                };
+                document.getElementById('locStatus').textContent =
+                    'Allow location access or search a place to see the nearest safe places first.';
+                if (!silent) showAlert(reasons[err.code] || 'Unable to get your location.', 'err');
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+    }
+
+    async function searchLocation() {
+        const query = document.getElementById('locQuery').value.trim();
+        if (!query) {
+            showAlert('Type a place or area to search for.', 'err');
+            return;
+        }
+        document.getElementById('locStatus').textContent = 'Searching...';
+        try {
+            const found = await geocode(query);
+            if (!found) {
+                document.getElementById('locStatus').textContent = 'No location found. Try a different name.';
+                showAlert(`No location found for "${query}".`, 'err');
+                return;
+            }
+            if (map) map.setView([found.lat, found.lng], 15);
+            setOrigin(found.lat, found.lng, found.label);
+        } catch (e) {
+            document.getElementById('locStatus').textContent = 'Location search is unavailable right now.';
+            showAlert(e.message, 'err');
+        }
+    }
+
+    // ---------- load + render the directory ----------
     async function loadSafePlaces() {
         const params = new URLSearchParams();
         const area = document.getElementById('filterArea').value.trim();
@@ -465,17 +758,38 @@
         if (area) params.set('area', area);
         if (category && category !== 'all') params.set('category', category);
         if (statusEl) params.set('status', statusEl.value);
+        if (origin) {
+            params.set('latitude', origin.lat);
+            params.set('longitude', origin.lng);
+        }
 
-        const res = await fetch(`${DATA_URL}?${params.toString()}`, {
-            headers: { 'Accept': 'application/json' }
-        });
-        const payload = await res.json();
-        renderPlaces(payload.data || []);
+        const result = await apiRequest(`${DATA_URL}?${params.toString()}`);
+
+        if (!result.ok) {
+            document.getElementById('spList').innerHTML =
+                `<div class="sp-card">${escapeHtml(errorMessages(result, 'Unable to load safe places.').join(' '))}</div>`;
+            return;
+        }
+
+        renderPlaces(result.data.data || []);
+        updatePendingBanner(result.data.pending_count);
+    }
+
+    function updatePendingBanner(count) {
+        const banner = document.getElementById('spPendingBanner');
+        if (!banner || count === undefined) return;
+        if (count > 0) {
+            document.getElementById('spPendingText').textContent =
+                `${count} suggestion${count === 1 ? ' is' : 's are'} waiting for your approval.`;
+            banner.classList.add('show');
+        } else {
+            banner.classList.remove('show');
+        }
     }
 
     function renderPlaces(places) {
         const list = document.getElementById('spList');
-        markersLayer.clearLayers();
+        if (markersLayer) markersLayer.clearLayers();
         markerMap.clear();
 
         if (!places.length) {
@@ -484,15 +798,28 @@
         }
 
         const bounds = [];
-        list.innerHTML = places.map(place => {
-            const marker = L.marker([place.latitude, place.longitude]).addTo(markersLayer);
-            marker.bindPopup(`<strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(place.address || '')}`);
-            markerMap.set(place.id, marker);
-            bounds.push([place.latitude, place.longitude]);
+        if (origin) bounds.push([origin.lat, origin.lng]);
 
+        list.innerHTML = places.map((place, index) => {
+            if (map) {
+                const marker = L.marker([place.latitude, place.longitude]).addTo(markersLayer);
+                marker.bindPopup(
+                    `<strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(place.address || '')}` +
+                    (place.distance_km !== undefined ? `<br>${place.distance_km} km away` : '')
+                );
+                markerMap.set(place.id, marker);
+            }
+            // Fit the view around the origin and the nearest few places, not the whole city.
+            if (index < 5) bounds.push([place.latitude, place.longitude]);
+
+            const distanceHtml = place.distance_km !== undefined
+                ? `<span class="sp-dist">${place.distance_km} km away</span>` : '';
             const phoneHtml = place.phone
-                ? `<div class="sp-meta"><strong>Phone:</strong> <a href="tel:${escapeHtml(place.phone)}">${escapeHtml(place.phone)}</a></div>`
-                : '';
+                ? `<div class="sp-meta"><strong>Phone:</strong> <a href="tel:${escapeHtml(place.phone)}">${escapeHtml(place.phone)}</a></div>` : '';
+            const hoursHtml = place.opening_hours
+                ? `<div class="sp-meta"><strong>Hours:</strong> ${escapeHtml(place.opening_hours)}</div>` : '';
+            const reasonHtml = IS_ADMIN && place.reason
+                ? `<div class="sp-meta sp-reason"><strong>Why it is safe (suggested by ${escapeHtml(place.suggester?.name || 'unknown')}):</strong><br>${escapeHtml(place.reason)}</div>` : '';
 
             const adminControls = IS_ADMIN ? `
                 ${place.status !== 'approved' ? `<button type="button" class="sp-btn sp-btn-success" onclick="moderatePlace(${place.id}, 'approved')">Approve</button>` : ''}
@@ -505,13 +832,16 @@
                     <div class="sp-card-top">
                         <h3>${escapeHtml(place.name)}</h3>
                         <div class="sp-badges">
+                            ${distanceHtml}
                             <span class="sp-badge">${escapeHtml(formatCategory(place.category))}</span>
                             ${IS_ADMIN ? `<span class="sp-badge ${escapeHtml(place.status)}">${escapeHtml(place.status)}</span>` : ''}
                         </div>
                     </div>
                     <div class="sp-meta"><strong>Address:</strong> ${escapeHtml(place.address || 'N/A')}</div>
+                    ${hoursHtml}
                     ${phoneHtml}
                     ${place.description ? `<div class="sp-meta">${escapeHtml(place.description)}</div>` : ''}
+                    ${reasonHtml}
                     <div class="sp-actions">
                         <button type="button" class="sp-btn sp-btn-outline" onclick="focusPlace(${place.id}, ${place.latitude}, ${place.longitude})">
                             View on Map
@@ -522,94 +852,240 @@
             `;
         }).join('');
 
-        if (bounds.length) {
+        if (map && bounds.length) {
             map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
         }
     }
 
     function focusPlace(id, lat, lng) {
+        if (!map) return;
         map.setView([lat, lng], 16);
         const marker = markerMap.get(id);
         if (marker) marker.openPopup();
     }
 
     async function moderatePlace(id, status) {
-        const res = await fetch(`${DATA_URL}/${id}`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': CSRF_TOKEN
-            },
-            body: JSON.stringify({ status })
-        });
-        const data = await res.json();
-        if (res.ok) {
-            showAlert(data.message || `Safe place marked as ${status}.`, 'ok');
+        const result = await apiRequest(`${DATA_URL}/${id}`, 'PUT', { status });
+        if (result.ok) {
+            showAlert(result.data?.message || `Safe place marked as ${status}.`, 'ok');
             loadSafePlaces();
         } else {
-            showAlert(data.message || 'Unable to update safe place.', 'err');
+            showAlert(errorMessages(result, 'Unable to update safe place.').join(' '), 'err');
         }
     }
 
     async function deletePlace(id) {
         if (!confirm('Delete this safe place?')) return;
-        const res = await fetch(`${DATA_URL}/${id}`, {
-            method: 'DELETE',
-            headers: {
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': CSRF_TOKEN
-            }
-        });
-        const data = await res.json();
-        if (res.ok) {
-            showAlert(data.message || 'Safe place deleted.', 'ok');
+        const result = await apiRequest(`${DATA_URL}/${id}`, 'DELETE');
+        if (result.ok) {
+            showAlert(result.data?.message || 'Safe place deleted.', 'ok');
             loadSafePlaces();
         } else {
-            showAlert(data.message || 'Unable to delete safe place.', 'err');
+            showAlert(errorMessages(result, 'Unable to delete safe place.').join(' '), 'err');
         }
     }
 
+    // ---------- suggest modal with its own picker map ----------
     const modal = document.getElementById('suggestModal');
-    document.getElementById('openSuggestModal').addEventListener('click', () => modal.classList.add('open'));
-    document.getElementById('closeSuggestModal').addEventListener('click', () => modal.classList.remove('open'));
-    document.getElementById('applyFilters').addEventListener('click', loadSafePlaces);
-    document.getElementById('filterArea').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') loadSafePlaces();
+    const form = document.getElementById('suggestForm');
+    let pickMap = null;
+    let pickMarker = null;
+
+    function showFormErrors(messages) {
+        const box = document.getElementById('suggestErrors');
+        if (!messages || !messages.length) {
+            box.classList.remove('show');
+            box.innerHTML = '';
+            return;
+        }
+        box.innerHTML = '<ul>' + messages.map(m => `<li>${escapeHtml(m)}</li>`).join('') + '</ul>';
+        box.classList.add('show');
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function setPin(lat, lng, lookupAddress = true) {
+        document.getElementById('spLat').value = Number(lat).toFixed(6);
+        document.getElementById('spLng').value = Number(lng).toFixed(6);
+
+        if (pickMap) {
+            if (!pickMarker) {
+                pickMarker = L.marker([lat, lng], { draggable: true }).addTo(pickMap);
+                pickMarker.on('dragend', () => {
+                    const p = pickMarker.getLatLng();
+                    setPin(p.lat, p.lng, true);
+                });
+            } else {
+                pickMarker.setLatLng([lat, lng]);
+            }
+        }
+
+        if (!lookupAddress) return;
+
+        const hint = document.getElementById('pickHint');
+        hint.textContent = 'Looking up the address...';
+        try {
+            const address = await reverseGeocode(lat, lng);
+            if (address) document.getElementById('spAddress').value = address.slice(0, 255);
+            hint.textContent = address
+                ? 'Pin placed. Address filled in below, you can edit it.'
+                : 'Pin placed, but no address was found. Please type the address.';
+        } catch (e) {
+            hint.textContent = 'Pin placed, but the address lookup failed. Please type the address.';
+        }
+    }
+
+    function openSuggestModal() {
+        showFormErrors([]);
+        modal.classList.add('open');
+
+        if (!hasLeaflet) {
+            showFormErrors(['The map could not be loaded, so a location cannot be picked right now. Check your internet connection and reload.']);
+            return;
+        }
+
+        if (!pickMap) {
+            pickMap = L.map('pickMap').setView(origin ? [origin.lat, origin.lng] : DEFAULT_CENTER, 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(pickMap);
+            pickMap.on('click', (e) => setPin(e.latlng.lat, e.latlng.lng, true));
+        }
+        // The map was hidden while the modal was closed, so Leaflet must re-measure it.
+        setTimeout(() => {
+            pickMap.invalidateSize();
+            if (origin && !pickMarker) pickMap.setView([origin.lat, origin.lng], 15);
+        }, 60);
+    }
+
+    function closeSuggestModal() {
+        modal.classList.remove('open');
+    }
+
+    function resetSuggestForm() {
+        form.reset();
+        document.getElementById('spLat').value = '';
+        document.getElementById('spLng').value = '';
+        document.getElementById('reasonCount').textContent = `0 / ${MIN_REASON_LENGTH} minimum`;
+        document.getElementById('pickHint').textContent = 'Click the map to drop a pin. You can drag the pin to adjust it.';
+        if (pickMarker && pickMap) {
+            pickMap.removeLayer(pickMarker);
+            pickMarker = null;
+        }
+        showFormErrors([]);
+    }
+
+    async function searchPickLocation() {
+        const query = document.getElementById('pickQuery').value.trim();
+        if (!query) return;
+        const hint = document.getElementById('pickHint');
+        hint.textContent = 'Searching...';
+        try {
+            const found = await geocode(query);
+            if (!found) {
+                hint.textContent = 'No match found. Try a different name or click the map.';
+                return;
+            }
+            pickMap.setView([found.lat, found.lng], 17);
+            await setPin(found.lat, found.lng, false);
+            document.getElementById('spAddress').value = (found.label || '').slice(0, 255);
+            hint.textContent = 'Pin placed from your search. Move it if it is not exact.';
+        } catch (e) {
+            hint.textContent = e.message;
+        }
+    }
+
+    document.getElementById('openSuggestModal').addEventListener('click', openSuggestModal);
+    document.getElementById('closeSuggestModal').addEventListener('click', closeSuggestModal);
+    document.getElementById('pickSearchBtn').addEventListener('click', searchPickLocation);
+    document.getElementById('pickQuery').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); searchPickLocation(); }
     });
 
-    document.getElementById('suggestForm').addEventListener('submit', async (e) => {
+    document.getElementById('spReason').addEventListener('input', (e) => {
+        const length = e.target.value.trim().length;
+        document.getElementById('reasonCount').textContent = length >= MIN_REASON_LENGTH
+            ? `${length} characters`
+            : `${length} / ${MIN_REASON_LENGTH} minimum`;
+    });
+
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        showFormErrors([]);
+
+        const lat = parseFloat(document.getElementById('spLat').value);
+        const lng = parseFloat(document.getElementById('spLng').value);
+        const name = document.getElementById('spName').value.trim();
+        const address = document.getElementById('spAddress').value.trim();
+        const reason = document.getElementById('spReason').value.trim();
+
+        const problems = [];
+        if (Number.isNaN(lat) || Number.isNaN(lng)) problems.push('Please drop a pin on the map to choose the location.');
+        if (!name) problems.push('Please enter the place name.');
+        if (!address) problems.push('Please enter the address.');
+        if (reason.length < MIN_REASON_LENGTH) problems.push(`Please explain why this is a safe place (at least ${MIN_REASON_LENGTH} characters).`);
+        if (problems.length) {
+            showFormErrors(problems);
+            return;
+        }
+
         const body = {
-            name: document.getElementById('spName').value.trim(),
+            name,
             category: document.getElementById('spCategory').value,
-            address: document.getElementById('spAddress').value.trim(),
-            latitude: parseFloat(document.getElementById('spLat').value),
-            longitude: parseFloat(document.getElementById('spLng').value),
+            address,
+            latitude: lat,
+            longitude: lng,
             phone: document.getElementById('spPhone').value.trim() || null,
-            description: document.getElementById('spDescription').value.trim() || null,
+            opening_hours: document.getElementById('spHours').value.trim() || null,
+            reason,
         };
 
-        const res = await fetch(DATA_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': CSRF_TOKEN
-            },
-            body: JSON.stringify(body)
-        });
-        const data = await res.json();
-        if (res.ok) {
-            modal.classList.remove('open');
-            e.target.reset();
-            showAlert(data.message || 'Suggestion submitted for admin approval.', 'ok');
+        const submitBtn = document.getElementById('submitSuggest');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting...';
+
+        const result = await apiRequest(DATA_URL, 'POST', body);
+
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Suggestion';
+
+        if (result.ok) {
+            closeSuggestModal();
+            resetSuggestForm();
+            showAlert(result.data?.message || 'Suggestion submitted for admin approval.', 'ok');
             loadSafePlaces();
         } else {
-            showAlert(data.message || 'Please check the form fields.', 'err');
+            // Shown inside the modal so it is not hidden behind the backdrop.
+            showFormErrors(errorMessages(result, 'Could not save the suggestion.'));
         }
     });
 
+    // ---------- page events ----------
+    document.getElementById('applyFilters').addEventListener('click', loadSafePlaces);
+    document.getElementById('filterCategory').addEventListener('change', loadSafePlaces);
+    document.getElementById('filterArea').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') loadSafePlaces();
+    });
+    document.getElementById('locSearchBtn').addEventListener('click', searchLocation);
+    document.getElementById('locQuery').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') searchLocation();
+    });
+    document.getElementById('locMeBtn').addEventListener('click', () => useMyLocation(false));
+    document.getElementById('locClearBtn').addEventListener('click', clearOrigin);
+
+    const statusFilter = document.getElementById('filterStatus');
+    if (statusFilter) statusFilter.addEventListener('change', loadSafePlaces);
+
+    const reviewBtn = document.getElementById('reviewPendingBtn');
+    if (reviewBtn) {
+        reviewBtn.addEventListener('click', () => {
+            statusFilter.value = 'pending';
+            loadSafePlaces();
+        });
+    }
+
+    // Start: show the list straight away, then ask for the user's position to sort nearest first.
     loadSafePlaces();
+    useMyLocation(true);
 </script>
 @endpush

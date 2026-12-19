@@ -50,6 +50,18 @@ class SosNotifier
 
         $pushed = $this->push($contact, $baseText, $notification->id, $alert);
 
+        $emailSent = false;
+        if (! empty($contact->email)) {
+            try {
+                \Illuminate\Support\Facades\Mail::to($contact->email)->send(
+                    new \App\Mail\SosAlertBackupMail($alert, $contact, $ackUrl)
+                );
+                $emailSent = true;
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('SOS backup email failed: ' . $e->getMessage());
+            }
+        }
+
         return [
             'notification_id' => $notification->id,
             'contact_id' => $contact->id,
@@ -58,6 +70,7 @@ class SosNotifier
             'priority_order' => $contact->priority_order,
             'sms_status' => 'prepared',
             'telegram_push_sent' => $pushed,
+            'email_sent' => $emailSent,
             'acknowledgement_url' => $ackUrl,
             'acknowledgement_api_url' => $ackApiUrl,
         ];

@@ -166,6 +166,7 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('safe-places/data')->group(function () {
         Route::get('/', [SafePlaceController::class, 'index']);
+        Route::post('/nearby-route', [SafePlaceController::class, 'nearbyAlongRoute']);
         Route::post('/', [SafePlaceController::class, 'store']);
         Route::put('/{id}', [SafePlaceController::class, 'update']);
         Route::delete('/{id}', [SafePlaceController::class, 'destroy']);

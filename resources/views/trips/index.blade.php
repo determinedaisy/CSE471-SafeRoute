@@ -683,6 +683,64 @@ function drawSelectedRoute(encodedPolyline) {
     if (bounds.isValid()) {
         tripMap.fitBounds(bounds, {padding: [35, 35], maxZoom: 16});
     }
+
+    loadNearbySafePlaces(path);
+}
+
+let nearbySafePlacesLayer = null;
+
+async function loadNearbySafePlaces(path) {
+    if (!tripMap || !Array.isArray(path) || !path.length) return;
+
+    if (!nearbySafePlacesLayer) {
+        nearbySafePlacesLayer = L.layerGroup().addTo(tripMap);
+    }
+    nearbySafePlacesLayer.clearLayers();
+
+    // Sample up to 40 points along the route so the request stays fast.
+    const step = Math.max(1, Math.floor(path.length / 40));
+    const sampled = [];
+    for (let i = 0; i < path.length; i += step) {
+        sampled.push({ lat: Number(path[i][0]), lng: Number(path[i][1]) });
+    }
+    const last = path[path.length - 1];
+    sampled.push({ lat: Number(last[0]), lng: Number(last[1]) });
+
+    try {
+        const res = await fetch('/safe-places/data/nearby-route', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+            },
+            body: JSON.stringify({ points: sampled, radius_meters: 300 })
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const places = json.data || [];
+
+        places.forEach((place) => {
+            const marker = L.circleMarker([place.latitude, place.longitude], {
+                radius: 8,
+                color: '#15803d',
+                fillColor: '#22c55e',
+                fillOpacity: 0.9,
+                weight: 2
+            }).addTo(nearbySafePlacesLayer);
+
+            const hours = place.opening_hours ? `<br><strong>Hours:</strong> ${escapeHtml(place.opening_hours)}` : '';
+            const phone = place.phone ? `<br><strong>Phone:</strong> ${escapeHtml(place.phone)}` : '';
+            marker.bindPopup(
+                `<strong>Safe Place: ${escapeHtml(place.name)}</strong>` +
+                `<br>${place.distance_meters} m from route` +
+                hours +
+                phone
+            );
+        });
+    } catch (e) {
+        // Non-blocking: route map still works if safe places lookup fails.
+    }
 }
 
 // Photon provides location search without a Google Places key. Requests are

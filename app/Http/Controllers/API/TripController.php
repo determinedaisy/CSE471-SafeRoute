@@ -293,6 +293,14 @@ foreach ($contacts as $contact) {
 }
 
 
+    if ($request->user()?->email) {
+        try {
+            \Illuminate\Support\Facades\Mail::to($request->user()->email)->send(new \App\Mail\TripStartedMail($result['trip']));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Trip started email failed: ' . $e->getMessage());
+        }
+    }
+
     return response()->json([
         'success' => true,
         'message' => 'Trip started successfully',
@@ -346,6 +354,15 @@ foreach ($contacts as $contact) {
                 ->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
             $duration = round($trip->started_at->diffInSeconds($trip->ended_at) / 60, 2);
+
+            if ($request->user()?->email) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($request->user()->email)->send(new \App\Mail\TripCompletedMail($trip));
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Trip completed email failed: ' . $e->getMessage());
+                }
+            }
+
             return response()->json([
                 'message' => 'Trip completed successfully',
                 'actual_duration_minutes' => $duration,
