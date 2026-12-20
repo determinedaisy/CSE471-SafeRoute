@@ -708,12 +708,12 @@ function updateMap() {
     const points = [];
 
     if (selectedPlaces.start) {
-        startMarker = makeEndpointMarker(selectedPlaces.start, '#087f83', 'A · Start').addTo(tripMap);
+        startMarker = makeEndpointMarker(selectedPlaces.start, '#087f83', 'Start').addTo(tripMap);
         points.push([selectedPlaces.start.lat, selectedPlaces.start.lng]);
     }
 
     if (selectedPlaces.destination) {
-        destinationMarker = makeEndpointMarker(selectedPlaces.destination, '#2563eb', 'B · Destination').addTo(tripMap);
+        destinationMarker = makeEndpointMarker(selectedPlaces.destination, '#2563eb', ' Destination').addTo(tripMap);
         points.push([selectedPlaces.destination.lat, selectedPlaces.destination.lng]);
     }
 
