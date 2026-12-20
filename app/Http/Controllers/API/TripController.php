@@ -173,9 +173,7 @@ public function startTrip(Request $request)
 
     $contactIds = $data['contact_ids'] ?? [];
     $demo = app()->environment('local') && ($data['checkin_demo'] ?? false);
-    $checkinMinutes = $demo ? 1 : (
-        $data['checkin_minutes'] ?? ((int) $data['estimated_duration_minutes'] + 5)
-    );
+    $checkinMinutes = $demo ? 0 : ( $data['checkin_minutes'] ?? ((int) $data['estimated_duration_minutes'] + 5) );
     unset($data['contact_ids'], $data['checkin_minutes'], $data['checkin_demo']);
     $contacts = $request->user()->trustedContacts()
         ->whereIn('id', $contactIds)
@@ -268,7 +266,7 @@ foreach ($contacts as $contact) {
             . "This link expires when the trip ends.";
 
         if ($demo) {
-            $text .= "\n\nCheck-in demo: a missed check-in alert may follow after 90 seconds (plus scheduler delay).";
+            $text .= "\n\nCheck-in demo: a missed check-in alert may follow after 30 seconds (plus scheduler delay).";
         }
 
         if ($localDemo) {

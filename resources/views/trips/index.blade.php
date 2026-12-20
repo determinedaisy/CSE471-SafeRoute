@@ -193,6 +193,86 @@
 @media (prefers-reduced-motion: reduce) {
     .trip-btn, #checkinProgressFill { transition: none; }
 }
+.trip-confirm-modal {
+    width: min(460px, 92vw);
+    max-height: 90vh;
+    margin: auto;
+    padding: 26px;
+    border: 1px solid #dce5e8;
+    border-radius: 16px;
+    background: #ffffff;
+    color: #19303b;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.18);
+}
+
+.trip-confirm-modal::backdrop {
+    background: rgba(15, 35, 40, 0.45);
+    backdrop-filter: blur(3px);
+}
+
+.trip-confirm-icon {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    background: #e7f4f0;
+    color: #236d69;
+    border-radius: 12px;
+    margin-bottom: 16px;
+}
+
+.trip-confirm-modal h2 {
+    font-size: 22px;
+    color: #195953;
+    margin: 0 0 12px;
+}
+
+.trip-confirm-modal p {
+    color: #64757d;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 16px;
+}
+
+.trip-confirm-warning {
+    padding: 12px;
+    background: #fff7e8;
+    color: #946617;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+.trip-confirm-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.trip-confirm-actions button {
+    flex: 1;
+    padding: 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.trip-confirm-cancel {
+    background: white;
+    border: 1px solid #d1d5db;
+    color: #344054;
+}
+
+.trip-confirm-accept {
+    background: #236d69;
+    border: 1px solid #236d69;
+    color: white;
+}
+
+.trip-confirm-accept:hover {
+    background: #195953;
+}
 </style>
 @endpush
 
@@ -275,7 +355,7 @@
                                         <button type="button" id="resetCheckinMinutes" class="reset-checkin" hidden>Use default</button>
                                     </div>
                                     @if(app()->environment('local'))
-                                        <label class="checkin-demo-row"><input type="checkbox" id="checkinDemo"><span>Quick demo <small>(1 min + 30 sec)</small></span></label>
+                                        <label class="checkin-demo-row"><input type="checkbox" id="checkinDemo"><span>Quick demo <small>(30 sec)</small></span></label>
                                     @endif
                                 </div>
                                 <div class="checkin-summary">
@@ -332,6 +412,43 @@
             </div>
         </div>
     </main>
+    <dialog id="tripConfirmModal"
+        class="trip-confirm-modal"
+        aria-labelledby="tripConfirmTitle"
+        aria-describedby="tripConfirmMessage">
+
+    <div class="trip-confirm-icon">
+        <svg class="sr-icon" aria-hidden="true">
+            <use href="#sr-i-pin"/>
+        </svg>
+    </div>
+
+    <h2 id="tripConfirmTitle"></h2>
+
+    <p id="tripConfirmMessage"></p>
+
+    <div id="tripConfirmWarning"
+         class="trip-confirm-warning" hidden>
+        Quick demo: Real Telegram alerts may be sent.
+    </div>
+
+    <form method="dialog" class="trip-confirm-actions">
+
+        <button value="cancel"
+                class="trip-confirm-cancel"
+                autofocus>
+            Cancel
+        </button>
+
+        <button value="confirm"
+                id="tripConfirmButton"
+                class="trip-confirm-accept">
+            Confirm
+        </button>
+
+    </form>
+
+</dialog>
 </div>
 
 
@@ -445,16 +562,19 @@ function syncCheckinSettings(writeInput = true) {
     const eta = Number(selectedRoute?.estimated_duration_minutes);
     const hasEta = Number.isFinite(eta) && eta >= 1;
     const recommended = hasEta ? eta + 5 : null;
-    const chosen = demo ? 1 : (customCheckinMinutes ?? recommended);
+    const chosen = demo ? 0 : (customCheckinMinutes ?? recommended);
     checkinMinutesInput.disabled = demo;
-    if (writeInput) checkinMinutesInput.value = chosen ?? '';
+    if (writeInput) {
+    checkinMinutesInput.value = demo ? '' : (chosen ?? '');
+    checkinMinutesInput.placeholder = demo ? 'Immediate' : 'Auto';
+}
     resetCheckinButton.hidden = demo || customCheckinMinutes === null;
     document.getElementById('checkinEtaSummary').textContent = demo
-        ? 'Demo deadline: 1 min'
+        ? 'Demo deadline: 30 sec'
         : hasEta ? `ETA: ${eta} min + safety buffer: 5 min` : 'Select a route for ETA + 5 min';
     document.getElementById('checkinGraceSummary').textContent = demo ? 'Grace period: 30 sec' : 'Grace period: 5 min';
     const valid = chosen !== null && Number.isInteger(Number(chosen)) && Number(chosen) >= 1 && Number(chosen) <= 10085;
-    document.getElementById('checkinTotalSummary').textContent = demo ? '1 min 30 sec'
+    document.getElementById('checkinTotalSummary').textContent = demo ? '30 sec'
         : valid ? (Number(chosen) + 5) + ' min' : '—';
 }
 checkinMinutesInput.addEventListener('input', () => {
@@ -1067,7 +1187,30 @@ async function saveRoute() {
         showMessage(error.message, 'error');
     }
 }
+function showTripConfirmation(title, message, buttonText, demo = false) {
 
+    const modal = document.getElementById('tripConfirmModal');
+
+    if (modal.open) return Promise.resolve(false);
+
+    document.getElementById('tripConfirmTitle').textContent = title;
+
+    document.getElementById('tripConfirmMessage').textContent = message;
+
+    document.getElementById('tripConfirmButton').textContent = buttonText;
+
+    document.getElementById('tripConfirmWarning').hidden = !demo;
+
+    return new Promise(resolve => {
+        modal.returnValue = '';
+
+        modal.addEventListener('close', () => {
+            resolve(modal.returnValue === 'confirm');
+        }, { once: true });
+
+        modal.showModal();
+    });
+}
 // =====================================
 // START TRIP
 // =====================================
@@ -1089,7 +1232,16 @@ async function startTrip() {
     const consent = contactIds.length
         ? 'Selected contacts will receive the tracking link and any missed check-in alert.'
         : 'No contacts selected. You will have a timer, but nobody will receive an overdue alert.';
-    if (!confirm('Start trip and enable location sharing? ' + consent + (demo ? ' Quick demo: real Telegram alerts may be sent.' : ''))) return;
+    const confirmed = await showTripConfirmation(
+    'Start your trip?',
+    'Live location sharing will be enabled. ' + consent,
+    'Start Trip',
+    demo
+);
+
+if (!confirmed) return;
+
+if (!activeStatusKnown || activeTripId !== null || tripMutation) return;
     tripMutation = true;
     statusVersion++;
     updateStartButton();
@@ -1344,7 +1496,15 @@ async function refreshCheckinState() {
 
 async function completeTrip() {
     if (!activeTripId || tripMutation) return;
-    if (!confirm('Confirm that you have arrived safely and complete this trip?')) return;
+    const confirmingTripId = activeTripId;
+
+const confirmed = await showTripConfirmation(
+    'Confirm safe arrival?',
+    'Your trip will be completed and live location sharing will stop.',
+    'Complete Trip'
+);
+
+if (!confirmed || tripMutation || activeTripId !== confirmingTripId) return;
 
     const id = activeTripId;
     tripMutation = true;
