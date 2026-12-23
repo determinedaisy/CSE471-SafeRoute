@@ -487,13 +487,19 @@
 
     function reqHtml(i) {
         let state = '';
+
         if (i.type === 'confirm_request') {
             if (i.my_decision === 'confirmed') state = '<small>You confirmed this.</small>';
             else if (i.my_decision === 'declined') state = '<small>You said you could not confirm.</small>';
             else if (i.can_act) state = '<div class="row"><button type="button" data-req="' + i.report_id + '" data-decision="confirm">I can confirm</button>' +
                 '<button type="button" data-req="' + i.report_id + '" data-decision="decline">I cannot confirm</button></div>';
             else state = '<small>This report no longer needs confirmation.</small>';
+        } else if (i.type === 'top_five_approval_request') {
+            if (i.my_top_approval) state = '<small>You approved this as a top-five reporter.</small>';
+            else if (i.can_top_approve) state = '<div class="row"><button type="button" data-top-approve="' + i.report_id + '">Approve as top-five reporter</button></div>';
+            else state = '<small>This request is no longer available.</small>';
         }
+
         return '<li class="sf-item' + (i.read ? '' : ' rk-self') + '"><strong>' + esc(i.title) + '</strong><br>' + esc(i.body) + state + '</li>';
     }
 
@@ -526,11 +532,30 @@
     $('consentMail').addEventListener('change', saveConsent);
 
     $('reqList').addEventListener('click', async (e) => {
+        const top = e.target.closest('[data-top-approve]');
+        if (top) {
+            top.disabled = true;
+            try {
+                const r = await api('/verification/reports/' + top.dataset.topApprove + '/top-approve', {
+                    method: 'POST',
+                    body: {}
+                });
+                say($('msg'), r.message, 'ok');
+            } catch (err) {
+                say($('msg'), err.message, 'err');
+            }
+            loadRequests();
+            return;
+        }
+
         const b = e.target.closest('[data-req]');
         if (!b) return;
         b.disabled = true;
         try {
-            const r = await api('/verification/reports/' + b.dataset.req + '/respond', { method: 'POST', body: { decision: b.dataset.decision } });
+            const r = await api('/verification/reports/' + b.dataset.req + '/respond', {
+                method: 'POST',
+                body: { decision: b.dataset.decision }
+            });
             say($('msg'), r.message, 'ok');
         } catch (err) {
             say($('msg'), err.message, 'err');

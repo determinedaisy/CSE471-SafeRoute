@@ -113,7 +113,9 @@
             const rev = r.review
                 ? '<small>' + (r.review.decision === 'confirmed' ? 'Approved' : 'Rejected') + ' by ' + esc(r.review.by || 'an admin') + (r.review.remarks ? ' - ' + esc(r.review.remarks) : '') + '</small>'
                 : '';
-            const approve = r.status !== 'verified' ? '<button type="button" class="good" data-id="' + r.id + '" data-vote="confirmed">Approve</button>' : '';
+            const progress = r.community_progress || {};
+            const ready = !!r.community_ready;
+            const approve = r.status !== 'verified' ? '<button type="button" class="good" data-id="' + r.id + '" data-vote="confirmed" ' + (!ready ? 'disabled title="Complete both community stages first"' : '') + '>Approve</button>' : '';
             const reject = r.status !== 'rejected' ? '<button type="button" class="bad" data-id="' + r.id + '" data-vote="rejected">' + (r.status === 'verified' ? 'Unpublish' : 'Reject') + '</button>' : '';
             return '<tr>' +
                 '<td><strong>' + esc(u.name || 'Unknown') + '</strong><small>' + esc(u.email || '') + '</small><small>' + esc(u.phone || '') + '</small></td>' +
@@ -121,7 +123,9 @@
                 '<td>' + esc(r.description) + (r.ai_edited ? '<span class="rv-ai">AI-polished</span>' : '') + '</td>' +
                 '<td>' + esc(r.incident_date) + '<small>' + esc(r.incident_time) + '</small></td>' +
                 '<td>' + esc(r.address || '') + '<small><a href="' + map + '" target="_blank" rel="noopener">View on map</a></small></td>' +
-                '<td><span class="rv-badge ' + esc(r.status) + '">' + esc(label(r.status)) + '</span>' + rev + '</td>' +
+                '<td><span class="rv-badge ' + esc(r.status) + '">' + esc(label(r.status)) + '</span>' +
+                    '<small>Commuter confirmations: ' + Number(progress.commuter_confirmations || 0) + '/' + Number(progress.required_confirmations || 2) + '</small>' +
+                    '<small>Top-five approval: ' + (progress.top_five_approved ? 'Received' : 'Waiting') + '</small>' + rev + '</td>' +
                 '<td><div class="rv-actions"><input type="text" maxlength="255" placeholder="Note (optional)" data-note="' + r.id + '"><div class="btns">' + approve + reject + '</div></div></td>' +
                 '</tr>';
         }).join('');

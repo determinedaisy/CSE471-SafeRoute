@@ -278,7 +278,7 @@
 
 @section('content')
 
-<div class="trip-page" id="tripPage" data-api-token="{{ session('api_token') }}">
+<div class="trip-page" id="tripPage" data-api-token="{{ session('api_token') }}" data-user-id="{{ auth()->id() }}">
     {{-- Self-contained, decorative UI icons. No additional icon library required. --}}
     <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
         <symbol id="sr-i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -332,11 +332,10 @@
                             <label>Travel mode</label>
                             <div>
                                 <select id="travelMode" class="trip-mode-select" aria-hidden="true" tabindex="-1">
-                                    <option value="walking">Walking</option><option value="bus">Bus</option><option value="cng">CNG</option><option value="car">Car</option>
+                                    <option value="walking">Walking</option><option value="cng">CNG</option><option value="car">Car</option>
                                 </select>
                                 <div class="trip-mode-buttons" role="group" aria-label="Travel mode">
                                     <button type="button" class="trip-mode-button active" data-mode="walking" aria-pressed="true"><svg class="sr-icon" aria-hidden="true"><use href="#sr-i-walk"/></svg>Walk</button>
-                                    <button type="button" class="trip-mode-button" data-mode="bus" aria-pressed="false"><svg class="sr-icon" aria-hidden="true"><use href="#sr-i-bus"/></svg>Bus</button>
                                     <button type="button" class="trip-mode-button" data-mode="cng" aria-pressed="false"><svg class="sr-icon" aria-hidden="true"><use href="#sr-i-cng"/></svg>CNG</button>
                                     <button type="button" class="trip-mode-button" data-mode="car" aria-pressed="false"><svg class="sr-icon" aria-hidden="true"><use href="#sr-i-car"/></svg>Car</button>
                                 </div>
@@ -407,6 +406,8 @@
                         <h2><svg class="sr-icon" aria-hidden="true"><use href="#sr-i-radio"/></svg>Active Trip</h2>
                         <span id="activeTripBadge" class="trip-status" hidden></span>
                     </div>
+                    <p id="tripSocketStatus" class="trip-note" role="status">Connecting to live updates…</p>
+                    <button type="button" class="trip-btn trip-secondary" id="refreshTripStatus">Refresh trip status</button>
                     <div id="activeTrip"><p class="empty-state">Checking active trip status...</p></div>
                 </section>
             </div>
@@ -456,9 +457,25 @@
 
 @push('scripts')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="{{ asset('js/saferoute-realtime.js') }}"></script>
+@php
+    $safeRouteSocketConfig = [
+    'key' => config('broadcasting.connections.reverb.key'),
+    'enabled' => config('broadcasting.default') === 'reverb',
+    'host' => config('saferoute.ws_host'),
+    'port' => config('saferoute.ws_port'),
+    'scheme' => config('saferoute.ws_scheme'),
+];
+@endphp
 <script>
 const API = '/api';
 const apiToken = document.getElementById('tripPage').dataset.apiToken;
+const ownerId = document.getElementById('tripPage').dataset.userId;
+const socketConfig = @json($safeRouteSocketConfig);
+let ownerSocket = null;
+let ownerSocketState = 'connecting';
+let ownerRefreshPending = false;
+
 
 let tripMap = null;
 let startMarker = null;
@@ -483,7 +500,7 @@ let trackingUrl = null;
 let trackingGeneration = 0;
 let sharingDelivery = [];
 let checkinTrip = null;
-let checkinPolling = false;
+let checkinSyncBusy = false;
 let checkinRefreshFailed = false;
 let checkinReminderShownFor = null;
 
@@ -525,6 +542,7 @@ function startLocationTracking(id) {
             if (generation === trackingGeneration) trackingStatus('Location unavailable: ' + error.message);
         }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 0});
     };
+    // GPS reporting is a device-to-server write, not status polling.
     locationTimer = setInterval(upload, 15000);
     upload();
 }
@@ -670,9 +688,9 @@ function initializeTripPlannerMap() {
         preferCanvas: true
     }).setView([23.8103, 90.4125], 12);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer(@json(config('saferoute.tile_url')), {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
+        attribution: @json(config('saferoute.tile_attribution'))
     }).addTo(tripMap);
 
     status.textContent = 'OpenStreetMap loaded. Search for both locations to plan your journey.';
@@ -1275,6 +1293,7 @@ if (!activeStatusKnown || activeTripId !== null || tripMutation) return;
     } finally {
         tripMutation = false;
         await loadActiveTrip();
+        if (ownerRefreshPending) refreshCheckinState();
     }
 }
 
@@ -1285,7 +1304,7 @@ if (!activeStatusKnown || activeTripId !== null || tripMutation) return;
 function renderActiveTrip(trip) {
     activeTripId = trip.id;
     checkinTrip = trip;
-    checkinRefreshFailed = false;
+    checkinRefreshFailed = ownerSocketState !== 'live';
     setActiveBadge(trip);
 
     activeTrip.innerHTML = `
@@ -1433,7 +1452,7 @@ function updateCheckinCountdown() {
         : arrivalDate.toLocaleString();
     document.getElementById('checkinArrival').textContent = 'Expected arrival: ' + arrivalLabel;
     document.getElementById('checkinRefreshStatus').textContent = checkinRefreshFailed
-        ? 'Unable to refresh server status. Alert delivery is unknown.' : '';
+        ? 'Live status may be stale. Use Refresh trip status to verify alert delivery.' : '';
     if (trip.checkin_alerted_at) {
         countdown.textContent = 'Overdue';
         status.textContent = 'Missed check-in recorded. Confirm safe arrival when you are safe.';
@@ -1467,22 +1486,41 @@ function updateCheckinCountdown() {
     }
 }
 
-// Keep server-side reminder/delivery state synchronized without redrawing the map.
+// Server events request a snapshot, never a periodic HTTP status check.
+function showSocketState(state) {
+    ownerSocketState = state;
+    const online = state === 'live';
+    document.getElementById('tripSocketStatus').textContent = online
+        ? 'Live updates connected'
+        : ['connecting', 'initialized', 'subscribing'].includes(state)
+            ? 'Connecting to live updates…'
+            : 'Live updates disconnected. Refresh trip status to check.';
+    if (!online) checkinRefreshFailed = true;
+    updateCheckinCountdown();
+}
 async function refreshCheckinState() {
-    if (!activeTripId || tripMutation || checkinPolling || !activeStatusKnown) return;
+    if (tripMutation || checkinSyncBusy) {
+        ownerRefreshPending = true;
+        return;
+    }
+    checkinSyncBusy = true;
+    ownerRefreshPending = false;
     const version = statusVersion;
     const id = activeTripId;
-    checkinPolling = true;
     try {
         const data = await apiRequest('/trips/active', {cache: 'no-store'});
-        if (version !== statusVersion || tripMutation || id !== activeTripId) return;
+        if (version !== statusVersion || tripMutation || id !== activeTripId) {
+            ownerRefreshPending = true;
+            return;
+        }
         if (!data.success || !Object.prototype.hasOwnProperty.call(data, 'data')) throw new Error('Invalid response');
-        if (!data.data || data.data.id !== id || data.data.status !== checkinTrip?.status) {
+        if (!activeStatusKnown || (data.data?.id ?? null) !== id ||
+            (data.data && (data.data.status !== checkinTrip?.status || (data.tracking_url || null) !== trackingUrl))) {
             await loadActiveTrip();
             return;
         }
         checkinTrip = data.data;
-        checkinRefreshFailed = false;
+        checkinRefreshFailed = ownerSocketState !== 'live';
         updateCheckinCountdown();
     } catch (error) {
         if (version === statusVersion) {
@@ -1490,8 +1528,25 @@ async function refreshCheckinState() {
             updateCheckinCountdown();
         }
     } finally {
-        checkinPolling = false;
+        checkinSyncBusy = false;
+        if (ownerRefreshPending && !tripMutation) {
+            ownerRefreshPending = false;
+            refreshCheckinState();
+        }
     }
+}
+function connectTripUpdates() {
+    try {
+        if (!window.SafeRouteRealtime) throw new Error('Missing realtime bundle');
+        ownerSocket = window.SafeRouteRealtime.subscribe({
+            config: socketConfig,
+            channel: 'trip-owner.' + ownerId,
+            authEndpoint: API + '/trips/socket-auth',
+            token: apiToken,
+            onChange: refreshCheckinState,
+            onState: showSocketState,
+        });
+    } catch { showSocketState('unavailable'); }
 }
 
 async function completeTrip() {
@@ -1529,6 +1584,7 @@ if (!confirmed || tripMutation || activeTripId !== confirmingTripId) return;
     } finally {
         tripMutation = false;
         await loadActiveTrip();
+        if (ownerRefreshPending) refreshCheckinState();
     }
 }
 
@@ -1633,10 +1689,11 @@ if (!apiToken) {
     loadSavedRoutes();
     loadActiveTrip();
     setInterval(updateCheckinCountdown, 1000);
-    setInterval(refreshCheckinState, 10000);
-    window.addEventListener('focus', loadActiveTrip);
+    connectTripUpdates();
+    document.getElementById('refreshTripStatus').addEventListener('click', refreshCheckinState);
+    window.addEventListener('focus', refreshCheckinState);
     window.addEventListener('pageshow', event => {
-        if (event.persisted) loadActiveTrip();
+        if (event.persisted) refreshCheckinState();
     });
 }
 </script>

@@ -45,7 +45,8 @@ window.sfAutocomplete = function (input, opts) {
 
     async function lookup(q) {
         const b = opts.bias ? opts.bias() : null;
-        const key = q.toLowerCase();
+        const key = q.toLowerCase() + '|' +
+            (b ? b.lat.toFixed(1) + ',' + b.lng.toFixed(1) : 'global');
         if (cache[key]) { show(cache[key]); return; }
         if (ctrl) ctrl.abort();
         ctrl = new AbortController();
@@ -68,8 +69,8 @@ window.sfAutocomplete = function (input, opts) {
     input.addEventListener('input', () => {
         clearTimeout(timer);
         const q = input.value.trim();
-        if (q.length < 3) { hide(); return; }
-        timer = setTimeout(() => lookup(q), 350);
+        if (q.length < 2) { hide(); return; }
+        timer = setTimeout(() => lookup(q), 200);
     });
 
     input.addEventListener('keydown', (e) => {

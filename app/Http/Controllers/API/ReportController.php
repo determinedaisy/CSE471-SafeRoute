@@ -87,20 +87,50 @@ class ReportController extends Controller
         }
         $reports = $query->latest('id')->limit(200)->get();
 
-        $votes  = ReportVerification::whereIn('report_id', $reports->pluck('id'))->latest('id')->get()->unique('report_id')->keyBy('report_id');
+        $reportIds = $reports->pluck('id');
+
+        $votes = ReportVerification::whereIn('report_id', $reportIds)
+            ->latest('id')->get()->unique('report_id')->keyBy('report_id');
+
         $admins = User::whereIn('id', $votes->pluck('verified_by'))->pluck('name', 'id');
 
-        return response()->json([
-            'counts'  => SafetyReport::selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status'),
-            'reports' => $reports->map(function ($r) use ($votes, $admins) {
-                $v = $votes->get($r->id);
+        $commuterIds = User::where('role', 'commuter')->select('id');
 
-                return array_merge($r->toArray(), ['review' => $v ? [
-                    'decision' => $v->status,
-                    'remarks'  => $v->remarks,
-                    'by'       => $admins[$v->verified_by] ?? null,
-                    'at'       => $v->updated_at?->toIso8601String(),
-                ] : null]);
+        $confirmationCounts = Confirmation::query()
+            ->whereIn('report_id', $reportIds)
+            ->where('decision', 'confirmed')
+            ->whereIn('user_id', $commuterIds)
+            ->selectRaw('report_id, COUNT(DISTINCT user_id) AS total')
+            ->groupBy('report_id')
+            ->pluck('total', 'report_id');
+
+        $topApproved = \App\Safety\Verification\Models\TopReporterApproval::whereIn('report_id', $reportIds)
+            ->pluck('report_id')
+            ->flip();
+
+        $needed = (int) config('safety_confirm.confirmations_needed', 2);
+
+        return response()->json([
+            'counts' => SafetyReport::selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status'),
+            'reports' => $reports->map(function ($r) use ($votes, $admins, $confirmationCounts, $topApproved, $needed) {
+                $v = $votes->get($r->id);
+                $commuterCount = (int) ($confirmationCounts[$r->id] ?? 0);
+                $hasTopApproval = isset($topApproved[$r->id]);
+
+                return array_merge($r->toArray(), [
+                    'community_progress' => [
+                        'commuter_confirmations' => $commuterCount,
+                        'required_confirmations' => $needed,
+                        'top_five_approved' => $hasTopApproval,
+                    ],
+                    'community_ready' => $commuterCount >= $needed && $hasTopApproval,
+                    'review' => $v ? [
+                        'decision' => $v->status,
+                        'remarks' => $v->remarks,
+                        'by' => $admins[$v->verified_by] ?? null,
+                        'at' => $v->updated_at?->toIso8601String(),
+                    ] : null,
+                ]);
             })->values(),
         ]);
     }
@@ -217,6 +247,11 @@ class ReportController extends Controller
 
         $report->verifications()->delete();   // the old admin decision no longer applies to the edited report
         Confirmation::where('report_id', $report->id)->delete();   // nor do confirmations of the old version
+        \App\Safety\Verification\Models\TopReporterApproval::where('report_id', $report->id)->delete();
+        \App\Safety\Verification\Models\SafetyNotification::where('report_id', $report->id)
+            ->where('type', 'top_five_approval_request')
+            ->delete();
+
         $report->update($fields + ['status' => 'pending']);
         $report->setCustomCategory($custom);
 
@@ -243,6 +278,28 @@ class ReportController extends Controller
             'status'  => 'required|in:confirmed,rejected',
             'remarks' => 'nullable|string|max:255',
         ]);
+
+        if ($data['status'] === 'confirmed') {
+            $commuterCount = Confirmation::query()
+                ->where('report_id', $report->id)
+                ->where('decision', 'confirmed')
+                ->whereIn('user_id', User::where('role', 'commuter')->select('id'))
+                ->distinct()
+                ->count('user_id');
+
+            $needed = (int) config('safety_confirm.confirmations_needed', 2);
+
+            $hasTopApproval = app(ReportVerifier::class)->hasTopReporterApproval($report);
+
+            if ($commuterCount < $needed || ! $hasTopApproval) {
+                return response()->json([
+                    'message' => 'Approval is locked until the required commuter confirmations and separate top-five approval are complete.',
+                    'commuter_confirmations' => $commuterCount,
+                    'required_confirmations' => $needed,
+                    'top_five_approved' => $hasTopApproval,
+                ], 422);
+            }
+        }
 
         ReportVerification::updateOrCreate(
             ['report_id' => $report->id, 'verified_by' => $request->user()->id],

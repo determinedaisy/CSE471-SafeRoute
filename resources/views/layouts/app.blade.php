@@ -390,6 +390,15 @@
                             My Alert History
                         </a>
                     @endif
+                    {{-- AI Backup Agent --}}
+                    @if(auth()->user()?->role === 'admin')
+                        <a href="{{ route('admin.ai-backup') }}"
+                           class="{{ request()->routeIs('admin.ai-backup*') ? 'active' : '' }}">
+                            <span class="nav-icon">✦</span>
+                            AI Backup Agent
+                        </a>
+                    @endif
+
                     {{-- Alert Log & Analytics --}}
                     @if(auth()->user()?->role === 'admin')
                         <a href="{{ route('alerts.index') }}"

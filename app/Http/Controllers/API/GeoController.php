@@ -36,18 +36,22 @@ class GeoController extends Controller
 
         try {
             if ($ors) {
-                $r = Http::timeout(10)->acceptJson()->get(self::ORS . '/search', [
-                    'api_key' => $ors, 'text' => $q, 'size' => 1,
-                ]);
-                $f = $r->successful() ? data_get($r->json(), 'features.0') : null;
-                if ($f) {
-                    return response()->json([
-                        'lat'    => (float) data_get($f, 'geometry.coordinates.1'),
-                        'lng'    => (float) data_get($f, 'geometry.coordinates.0'),
-                        'label'  => data_get($f, 'properties.label', $q),
-                        'bbox'   => $this->orsBox(data_get($f, 'bbox')),
-                        'source' => 'openrouteservice',
+                try {
+                    $r = Http::timeout(10)->acceptJson()->get(self::ORS . '/search', [
+                        'api_key' => $ors, 'text' => $q, 'size' => 1,
                     ]);
+                    $f = $r->successful() ? data_get($r->json(), 'features.0') : null;
+                    if ($f) {
+                        return response()->json([
+                            'lat'    => (float) data_get($f, 'geometry.coordinates.1'),
+                            'lng'    => (float) data_get($f, 'geometry.coordinates.0'),
+                            'label'  => data_get($f, 'properties.label', $q),
+                            'bbox'   => $this->orsBox(data_get($f, 'bbox')),
+                            'source' => 'openrouteservice',
+                        ]);
+                    }
+                } catch (ConnectionException $e) {
+                    // Try Nominatim if ORS is unavailable.
                 }
             }
 
@@ -90,19 +94,23 @@ class GeoController extends Controller
             $out = [];
             try {
                 if ($ors) {
-                    $params = ['api_key' => $ors, 'text' => $q, 'size' => 5];
-                    if ($lat !== null && $lng !== null) {
-                        $params['focus.point.lat'] = $lat;
-                        $params['focus.point.lon'] = $lng;
-                    }
-                    $r = Http::timeout(8)->acceptJson()->get(self::ORS . '/autocomplete', $params);
-                    foreach ($r->successful() ? (data_get($r->json(), 'features') ?? []) : [] as $f) {
-                        $out[] = [
-                            'label' => data_get($f, 'properties.label'),
-                            'lat'   => (float) data_get($f, 'geometry.coordinates.1'),
-                            'lng'   => (float) data_get($f, 'geometry.coordinates.0'),
-                            'bbox'  => $this->orsBox(data_get($f, 'bbox')),
-                        ];
+                    try {
+                        $params = ['api_key' => $ors, 'text' => $q, 'size' => 5];
+                        if ($lat !== null && $lng !== null) {
+                            $params['focus.point.lat'] = $lat;
+                            $params['focus.point.lon'] = $lng;
+                        }
+                        $r = Http::timeout(8)->acceptJson()->get(self::ORS . '/autocomplete', $params);
+                        foreach ($r->successful() ? (data_get($r->json(), 'features') ?? []) : [] as $f) {
+                            $out[] = [
+                                'label' => data_get($f, 'properties.label'),
+                                'lat'   => (float) data_get($f, 'geometry.coordinates.1'),
+                                'lng'   => (float) data_get($f, 'geometry.coordinates.0'),
+                                'bbox'  => $this->orsBox(data_get($f, 'bbox')),
+                            ];
+                        }
+                    } catch (ConnectionException $e) {
+                        // Try Nominatim if ORS is unavailable.
                     }
                 }
 
@@ -141,12 +149,16 @@ class GeoController extends Controller
 
         try {
             if ($ors) {
-                $r = Http::timeout(10)->acceptJson()->get(self::ORS . '/reverse', [
-                    'api_key' => $ors, 'point.lon' => $v['lng'], 'point.lat' => $v['lat'], 'size' => 1,
-                ]);
-                $label = $r->successful() ? data_get($r->json(), 'features.0.properties.label') : null;
-                if ($label) {
-                    return response()->json(['label' => $label, 'source' => 'openrouteservice']);
+                try {
+                    $r = Http::timeout(10)->acceptJson()->get(self::ORS . '/reverse', [
+                        'api_key' => $ors, 'point.lon' => $v['lng'], 'point.lat' => $v['lat'], 'size' => 1,
+                    ]);
+                    $label = $r->successful() ? data_get($r->json(), 'features.0.properties.label') : null;
+                    if ($label) {
+                        return response()->json(['label' => $label, 'source' => 'openrouteservice']);
+                    }
+                } catch (ConnectionException $e) {
+                    // Try Nominatim if ORS is unavailable.
                 }
             }
 

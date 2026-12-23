@@ -220,6 +220,18 @@
             </div>
         @endif
 
+        {{-- AI Backup Agent --}}
+        @if(auth()->user()?->role === 'admin')
+            <div class="dashboard-card">
+                <div class="icon">✦</div>
+                <h3>AI Backup Agent</h3>
+                <p>Monitor admin attendance and provide temporary AI assistance when needed.</p>
+                <a href="{{ route('admin.ai-backup') }}" class="dashboard-link">
+                    Open AI Backup Agent &rarr;
+                </a>
+            </div>
+        @endif
+
         {{-- AI Area Risk Summary --}}
         <div class="dashboard-card">
             <div class="icon">&#9888;</div>

@@ -40,6 +40,7 @@ class ConfirmationRequester
             ->whereBetween('latitude', [$lat - $padLat, $lat + $padLat])
             ->whereBetween('longitude', [$lng - $padLng, $lng + $padLng])
             ->where('user_id', '!=', $report->user_id)
+            ->whereIn('user_id', User::where('role', 'commuter')->select('id'))
             ->whereIn('user_id', Consent::where('share_location', true)->select('user_id'))
             ->get();
 

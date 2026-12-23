@@ -38,6 +38,7 @@ Route::middleware('auth')->prefix('safety')->name('safety.')->group(function () 
         Route::get('/verification/notifications', [ConfirmationController::class, 'notifications']);
         Route::post('/verification/notifications/read-all', [ConfirmationController::class, 'readAll']);
         Route::post('/verification/reports/{report}/respond', [ConfirmationController::class, 'respond'])->whereNumber('report');
+    Route::post('/verification/reports/{report}/top-approve', [ConfirmationController::class, 'topApprove'])->whereNumber('report');
 
         Route::get('/heatmap', [HeatmapController::class, 'index']);
         Route::get('/heatmap/area', [HeatmapController::class, 'area']);
