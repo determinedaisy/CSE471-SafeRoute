@@ -147,7 +147,7 @@ class DetectMissedCheckins extends Command
 
                 if ($event['latitude'] !== null && $event['longitude'] !== null) {
                     $message .= "\n\nLast reported location ({$event['location_at']}):\n"
-                        . "https://www.google.com/maps?q={$event['latitude']},{$event['longitude']}";
+                        . "https://www.openstreetmap.org/?mlat={$event['latitude']}&mlon={$event['longitude']}#map=16/{$event['latitude']}/{$event['longitude']}";
                 } else {
                     $message .= "\n\nNo GPS location was available.";
                 }
@@ -283,7 +283,7 @@ class DetectMissedCheckins extends Command
 
                             if ($alert->latitude !== null && $alert->longitude !== null) {
                                 $message .= "\nLast recorded alert location: "
-                                    . "https://www.google.com/maps?q={$alert->latitude},{$alert->longitude}";
+                                    . "https://www.openstreetmap.org/?mlat={$alert->latitude}&mlon={$alert->longitude}#map=16/{$alert->latitude}/{$alert->longitude}";
                             }
 
                             $notification = Notification::firstOrCreate([

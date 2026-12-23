@@ -7,6 +7,7 @@ use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\TrustedContactController;
 use App\Http\Controllers\API\AlertController;
 use App\Http\Controllers\API\TripController;
+use App\Http\Controllers\API\TripSocketController;
 use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
 use App\Http\Controllers\API\SosController;
@@ -74,6 +75,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/routes/search', [TripController::class, 'findRoutes']);
     Route::post('/trips/start', [TripController::class, 'startTrip']);
     Route::patch('/trips/{id}/complete', [TripController::class, 'completeTrip']);
+    Route::post('/trips/socket-auth', [TripSocketController::class, 'owner'])->middleware('throttle:60,1');
     Route::get('/trips/active', [TripController::class, 'getActiveTrip']);
 
     // Trip History & Statistics
@@ -93,6 +95,9 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::get('/track/{token}', [SosController::class, 'track'])
     ->where('token', '[A-Za-z0-9]{40}')
     ->middleware('throttle:60,1');
+
+Route::post('/track/{token}/socket-auth', [TripSocketController::class, 'tracking'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 
 // Contact Acknowledgment (public link the trusted contact opens)
 Route::get('/acknowledge/{token}', [AcknowledgementApiController::class, 'show'])
