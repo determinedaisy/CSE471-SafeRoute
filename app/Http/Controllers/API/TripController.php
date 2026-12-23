@@ -173,9 +173,7 @@ public function startTrip(Request $request)
 
     $contactIds = $data['contact_ids'] ?? [];
     $demo = app()->environment('local') && ($data['checkin_demo'] ?? false);
-    $checkinMinutes = $demo ? 1 : (
-        $data['checkin_minutes'] ?? ((int) $data['estimated_duration_minutes'] + 5)
-    );
+    $checkinMinutes = $demo ? 0 : ( $data['checkin_minutes'] ?? ((int) $data['estimated_duration_minutes'] + 5) );
     unset($data['contact_ids'], $data['checkin_minutes'], $data['checkin_demo']);
     $contacts = $request->user()->trustedContacts()
         ->whereIn('id', $contactIds)
@@ -268,7 +266,7 @@ foreach ($contacts as $contact) {
             . "This link expires when the trip ends.";
 
         if ($demo) {
-            $text .= "\n\nCheck-in demo: a missed check-in alert may follow after 90 seconds (plus scheduler delay).";
+            $text .= "\n\nCheck-in demo: a missed check-in alert may follow after 30 seconds (plus scheduler delay).";
         }
 
         if ($localDemo) {
@@ -292,6 +290,14 @@ foreach ($contacts as $contact) {
     ];
 }
 
+
+    if ($request->user()?->email) {
+        try {
+            \Illuminate\Support\Facades\Mail::to($request->user()->email)->send(new \App\Mail\TripStartedMail($result['trip']));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Trip started email failed: ' . $e->getMessage());
+        }
+    }
 
     return response()->json([
         'success' => true,
@@ -346,6 +352,15 @@ foreach ($contacts as $contact) {
                 ->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
             $duration = round($trip->started_at->diffInSeconds($trip->ended_at) / 60, 2);
+
+            if ($request->user()?->email) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($request->user()->email)->send(new \App\Mail\TripCompletedMail($trip));
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Trip completed email failed: ' . $e->getMessage());
+                }
+            }
+
             return response()->json([
                 'message' => 'Trip completed successfully',
                 'actual_duration_minutes' => $duration,

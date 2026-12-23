@@ -110,6 +110,7 @@ Route::get('/risk-summary/stats', [AreaRiskSummaryController::class, 'stats']);
 
 // Safe Places Directory: public read endpoints
 Route::get('/safe-places', [SafePlaceController::class, 'index']);
+Route::post('/safe-places/nearby-route', [SafePlaceController::class, 'nearbyAlongRoute']);
 Route::get('/safe-places/{id}', [SafePlaceController::class, 'show']);
 
 require __DIR__.'/safety_api.php';

@@ -16,3 +16,5 @@ Schedule::command('app:detect-missed-checkins')
     ->runInBackground();
 
 Schedule::command('sos:escalate')->everyMinute();
+
+Schedule::command('saferoute:send-weekly-digest')->weekly();

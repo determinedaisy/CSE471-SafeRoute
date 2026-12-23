@@ -59,9 +59,9 @@ function renderMap(data) {
             try {
                 const path = google.maps.geometry.encoding.decodePath(encoded);
                 if (path.length) {
-                    line = new google.maps.Polyline({map, path, strokeColor:'#087f83', strokeWeight:5});
-                    firstMarker = new google.maps.Marker({map, position:path[0], label:'A'});
-                    lastMarker = new google.maps.Marker({map, position:path[path.length-1], label:'B'});
+                    line = new google.maps.Polyline({map, path, strokeColor:'#a4139f', strokeWeight:5});
+                    firstMarker = new google.maps.Marker({map, position:path[0], label:'Start'});
+                    lastMarker = new google.maps.Marker({map, position:path[path.length-1], label:'Destination'});
                     const bounds = new google.maps.LatLngBounds();
                     path.forEach(point => bounds.extend(point));
                     if (hasLocation) bounds.extend({lat:Number(loc.latitude), lng:Number(loc.longitude)});

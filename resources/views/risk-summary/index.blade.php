@@ -242,6 +242,28 @@
             grid-template-columns: 1fr;
         }
     }
+
+    /* ---- additions: risk level chips ---- */
+    .rs-risk-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 12px;
+    }
+
+    .rs-risk-chip {
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: #eef4f4;
+        color: #29464b;
+    }
+
+    .rs-risk-chip.low { background: #e6f7ef; color: #166534; }
+    .rs-risk-chip.moderate { background: #fff7e6; color: #8a5a00; }
+    .rs-risk-chip.high { background: #fef2f2; color: #991b1b; }
+    .rs-risk-chip.unknown { background: #eef4f4; color: #5f7a7e; }
 </style>
 @endpush
 
@@ -282,6 +304,7 @@
                     <span id="resultTitle">Area Safety Overview</span>
                     <span class="rs-badge" id="resultSource">Ready</span>
                 </h2>
+                <div class="rs-risk-meta" id="riskMeta"></div>
                 <p class="rs-summary-text" id="resultSummary">
                     Enter an area name above or click any point on the map to generate an AI-assisted safety summary from verified community reports.
                 </p>
@@ -359,6 +382,54 @@
         return source || 'Ready';
     }
 
+    // OpenStreetMap Nominatim: turns a typed place name into coordinates (no API key needed).
+    async function geocodePlace(name) {
+        try {
+            const params = new URLSearchParams({ format: 'jsonv2', limit: '1', countrycodes: 'bd', q: name });
+            const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) return null;
+            const rows = await res.json();
+            if (!rows.length) return null;
+            return { lat: parseFloat(rows[0].lat), lng: parseFloat(rows[0].lon) };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function describeError(status, data) {
+        if (status === 0) return 'Could not reach the server. Is it running?';
+        if (status === 419) return 'Your session expired. Please refresh the page and try again.';
+        if (status === 401) return 'You are logged out. Please log in again.';
+        if (status === 422 && data?.errors) return Object.values(data.errors).flat().join(' ');
+        if (status === 429) return 'Too many requests. Please wait a minute and try again.';
+        if (status >= 500) return `Server error (${status}): ${data?.message || 'check storage/logs/laravel.log'}`;
+        return data?.message || 'Unable to generate risk summary.';
+    }
+
+    async function requestSummary(payload) {
+        try {
+            const res = await fetch(SUMMARIZE_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': CSRF_TOKEN
+                },
+                body: JSON.stringify(payload)
+            });
+            let data = null;
+            try { data = await res.json(); } catch (e) { /* non-JSON response */ }
+            return { ok: res.ok, status: res.status, data };
+        } catch (err) {
+            console.error(err);
+            return { ok: false, status: 0, data: null };
+        }
+    }
+
     async function runSummary(payload) {
         showError('');
         const btn = document.getElementById('analyzeBtn');
@@ -366,25 +437,40 @@
         btn.textContent = 'Analyzing...';
 
         try {
-            const res = await fetch(SUMMARIZE_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': CSRF_TOKEN
-                },
-                body: JSON.stringify(payload)
-            });
+            let result = await requestSummary(payload);
 
-            const data = await res.json();
-            if (!res.ok) {
-                showError(data.message || 'Unable to generate risk summary.');
+            // A typed name that matches no report address: find the place on the map and
+            // look for verified reports around it instead.
+            if (result.ok && result.data.total_reports === 0 && payload.area) {
+                const geo = await geocodePlace(payload.area);
+                if (geo) {
+                    const radiusKm = parseFloat(document.getElementById('radiusSelect').value) || 2;
+                    const retry = await requestSummary({
+                        latitude: geo.lat,
+                        longitude: geo.lng,
+                        radius_km: radiusKm,
+                        area_label: payload.area
+                    });
+                    if (retry.ok) {
+                        result = retry;
+                        map.setView([geo.lat, geo.lng], 14);
+                        if (selectionCircle) map.removeLayer(selectionCircle);
+                        selectionCircle = L.circle([geo.lat, geo.lng], {
+                            radius: radiusKm * 1000,
+                            color: '#087f83',
+                            fillColor: '#087f83',
+                            fillOpacity: 0.15
+                        }).addTo(map);
+                    }
+                }
+            }
+
+            if (!result.ok) {
+                showError(describeError(result.status, result.data));
                 return;
             }
 
-            renderSummary(data);
-        } catch (err) {
-            showError('Network error while generating risk summary.');
+            renderSummary(result.data);
         } finally {
             btn.disabled = false;
             btn.textContent = 'Generate Summary';
@@ -397,6 +483,20 @@
         document.getElementById('resultSummary').textContent = data.summary;
         document.getElementById('resultDisclaimer').textContent = data.disclaimer;
         document.getElementById('totalReportsBadge').textContent = `${data.total_reports} verified report${data.total_reports === 1 ? '' : 's'}`;
+
+        const level = data.risk_level || 'unknown';
+        const levelText = { low: 'Low risk', moderate: 'Moderate risk', high: 'High risk', unknown: 'Not enough data' }[level] || level;
+        const chips = [`<span class="rs-risk-chip ${escapeHtml(level)}">${escapeHtml(levelText)}</span>`];
+        if (data.peak_time) {
+            chips.push(`<span class="rs-risk-chip">Most incidents: ${escapeHtml(data.peak_time.split(' (')[0].replace('_', ' '))}</span>`);
+        }
+        if (data.most_recent_incident) {
+            chips.push(`<span class="rs-risk-chip">Latest report: ${escapeHtml(data.most_recent_incident)}</span>`);
+        }
+        if (data.pending_reports > 0) {
+            chips.push(`<span class="rs-risk-chip">${data.pending_reports} unverified report${data.pending_reports === 1 ? '' : 's'} not counted</span>`);
+        }
+        document.getElementById('riskMeta').innerHTML = chips.join('');
 
         const byCategory = data.breakdown?.by_category || {};
         const catEntries = Object.entries(byCategory);

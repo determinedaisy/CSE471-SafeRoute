@@ -12,13 +12,16 @@ class SafePlace extends Model
 
     protected $fillable = [
         'approved_by',
+        'suggested_by',
         'name',
         'category',
         'description',
+        'reason',
         'address',
         'latitude',
         'longitude',
         'phone',
+        'opening_hours',
         'status',
     ];
 
@@ -36,5 +39,12 @@ class SafePlace extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+        /**
+     * Commuter who suggested this safe place.
+     */
+    public function suggester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'suggested_by');
     }
 }
