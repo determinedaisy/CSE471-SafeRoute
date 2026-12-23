@@ -56,92 +56,89 @@ class TripController extends Controller
             'start_longitude' => 'required|numeric|between:-180,180',
             'destination_latitude' => 'required|numeric|between:-90,90',
             'destination_longitude' => 'required|numeric|between:-180,180',
-            'travel_mode' => 'required|in:walking,bus,cng,car',
+            'travel_mode' => 'required|in:walking,cng,car',
         ]);
 
-        $modes = [
-            'walking' => 'WALK',
-            'bus' => 'TRANSIT',
-            'cng' => 'DRIVE',
-            'car' => 'DRIVE',
+        // CNG uses the driving profile as an approximation, not a dedicated CNG route.
+        $profiles = [
+            'walking' => 'foot-walking',
+            'cng' => 'driving-car',
+            'car' => 'driving-car',
         ];
 
-        $key = config('services.google_maps.key');
-
+        $key = config('saferoute.routing_key') ?: config('services.openrouteservice.key');
         if (!$key) {
             return response()->json([
-                'message' => 'Google Maps API key is missing'
+                'message' => 'OpenRouteService API key is missing'
             ], 503);
         }
 
+        $profile = $profiles[$data['travel_mode']];
+        $url = 'https://api.heigit.org/openrouteservice/v2/directions/' . $profile . '/json';
+        // OpenRouteService requires longitude before latitude.
         $payload = [
-            'origin' => [
-                'location' => ['latLng' => [
-                    'latitude' => (float) $data['start_latitude'],
-                    'longitude' => (float) $data['start_longitude'],
-                ]],
+            'coordinates' => [
+                [(float) $data['start_longitude'], (float) $data['start_latitude']],
+                [(float) $data['destination_longitude'], (float) $data['destination_latitude']],
             ],
-            'destination' => [
-                'location' => ['latLng' => [
-                    'latitude' => (float) $data['destination_latitude'],
-                    'longitude' => (float) $data['destination_longitude'],
-                ]],
+            'units' => 'm',
+            'geometry' => true,
+            'elevation' => false,
+            'instructions' => false,
+            'alternative_routes' => [
+                'target_count' => 3,
+                'share_factor' => 0.6,
+                'weight_factor' => 1.4,
             ],
-            'travelMode' => $modes[$data['travel_mode']],
-            'computeAlternativeRoutes' => true,
         ];
 
-        if ($data['travel_mode'] === 'bus') {
-            $payload['transitPreferences'] = [
-                'allowedTravelModes' => ['BUS']
-            ];
-        }
-
         try {
-            $response = Http::timeout(20)->withHeaders([
-                'X-Goog-Api-Key' => $key,
-                'X-Goog-FieldMask' =>
-                    'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
-            ])->post(
-                'https://routes.googleapis.com/directions/v2:computeRoutes',
-                $payload
-            );
+            $client = Http::timeout(15)->connectTimeout(5)
+                ->acceptJson()->withHeaders(['Authorization' => $key]);
+            $response = $client->post($url, $payload);
+
+            // Alternative routing has extra service restrictions. Try the default
+            // route once if the provider rejects the alternative-route request.
+            if ($response->status() === 400) {
+                unset($payload['alternative_routes']);
+                $response = $client->post($url, $payload);
+            }
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             return response()->json([
-                'message' => 'Could not connect to Google Maps'
+                'message' => 'Could not connect to OpenRouteService'
             ], 502);
         }
 
         if ($response->failed()) {
             return response()->json([
-                'message' => 'Google Maps request failed',
-                'google_status' => $response->status(),
-                'google_error' => $response->json('error.status'),
+                'message' => 'OpenRouteService request failed',
+                'routing_status' => $response->status(),
             ], 502);
         }
 
         $routes = [];
+        foreach ($response->json('routes', []) as $route) {
+            $summary = $route['summary'] ?? [];
+            $geometry = $route['geometry'] ?? null;
+            if (!is_numeric($summary['distance'] ?? null)
+                || !is_numeric($summary['duration'] ?? null)
+                || $summary['distance'] < 0 || $summary['duration'] < 0
+                || !is_string($geometry) || $geometry === '') {
+                continue;
+            }
 
-        foreach ($response->json('routes', []) as $index => $route) {
-            $minutes = (int) ceil(
-                (float) rtrim($route['duration'], 's') / 60
-            );
-
+            $minutes = max(1, (int) ceil($summary['duration'] / 60));
             $routes[] = [
-                'route' => 'Route ' . chr(65 + $index),
-                'distance_km' => round(
-                    ($route['distanceMeters'] ?? 0) / 1000, 2
-                ),
+                'route' => 'Route ' . chr(65 + count($routes)),
+                'distance_km' => round($summary['distance'] / 1000, 2),
                 'estimated_duration_minutes' => $minutes,
                 'expected_arrival' => now()->addMinutes($minutes)->toIso8601String(),
-                'polyline' => $route['polyline']['encodedPolyline'] ?? null,
+                'polyline' => $geometry,
             ];
         }
 
         if (empty($routes)) {
-            return response()->json([
-                'message' => 'No routes found'
-            ], 404);
+            return response()->json(['message' => 'No routes found'], 404);
         }
 
         return response()->json([
@@ -149,7 +146,7 @@ class TripController extends Controller
             'start_location' => $data['start_location'],
             'destination' => $data['destination'],
             'travel_mode' => $data['travel_mode'],
-            'routes' => $routes
+            'routes' => $routes,
         ], 200);
     }
 
