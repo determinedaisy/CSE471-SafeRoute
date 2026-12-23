@@ -39,12 +39,12 @@
 
         <div class="sf-field">
             <div class="sf-label"><div class="lt"><span class="ic">&#128205;</span>From</div></div>
-            <input class="sf-input" id="fromBox" type="text" autocomplete="off" placeholder="Search your starting point">
+            <input class="sf-input" id="fromBox" type="text" autocomplete="off" placeholder="Starting Point">
         </div>
 
         <div class="sf-field">
             <div class="sf-label"><div class="lt"><span class="ic">&#127937;</span>To</div></div>
-            <input class="sf-input" id="toBox" type="text" autocomplete="off" placeholder="Search your destination">
+            <input class="sf-input" id="toBox" type="text" autocomplete="off" placeholder="Destination">
         </div>
 
         <div class="sf-field">

@@ -49,9 +49,9 @@
     .sf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .sf-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
     .sf-badge { background: #d9e6e8; border-radius: 999px; padding: 4px 16px; font-size: 13px; }
-    .sf-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .sf-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .sf-tab {
-        flex: 1; border: 0; border-radius: 10px; padding: 7px 4px; cursor: pointer;
+        flex: 1 1 auto; border: 0; border-radius: 10px; padding: 7px 10px; cursor: pointer; white-space: nowrap;
         background: #eef3f4; color: #2d3b45; font-size: 12.5px;
     }
     .sf-tab.on { background: #2f7d86; color: #fff; }

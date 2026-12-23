@@ -335,9 +335,16 @@
 
                     {{-- Report Unsafe Area --}}
                     <a href="{{ route('safety.report') }}"
-                       class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
+                       class="{{ request()->routeIs('safety.report') && ! in_array(request('tab'), ['requests', 'rank']) ? 'active' : '' }}">
                         <span class="nav-icon">&#9873;</span>
                         Report Unsafe Area
+                    </a>
+
+                    {{-- Report Verification --}}
+                    <a href="{{ route('safety.report', ['tab' => 'requests']) }}"
+                       class="{{ request()->routeIs('safety.report') && in_array(request('tab'), ['requests', 'rank']) ? 'active' : '' }}">
+                        <span class="nav-icon">&#9733;</span>
+                        Report Verification
                     </a>
                     @if(auth()->user()?->role === 'admin')
                     <a href="{{ route('safety.admin.reports') }}"

@@ -178,6 +178,16 @@
         </div>
         @endif
 
+        {{-- Report Verification --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9733;</div>
+            <h3>Report Verification</h3>
+            <p>Confirm incidents near you, earn points and badges, and see the top reporters.</p>
+            <a href="{{ route('safety.report', ['tab' => 'requests']) }}" class="dashboard-link">
+                Open Verification &rarr;
+            </a>
+        </div>
+
         {{-- Safer Routes --}}
         <div class="dashboard-card">
             <div class="icon">&#10148;</div>

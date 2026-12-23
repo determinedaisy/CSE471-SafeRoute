@@ -539,7 +539,8 @@
     });
 
     api('/verification/notifications').then((n) => setReqCount(n.unread)).catch(() => {});
-    if (new URLSearchParams(location.search).get('tab') === 'requests') setTimeout(() => showTab('requests'), 0);
+    const wantedTab = new URLSearchParams(location.search).get('tab');
+    if (['mine', 'rank', 'requests'].includes(wantedTab)) setTimeout(() => showTab(wantedTab), 0);
 
     // ---------- tabs ----------
     function showTab(name) {
