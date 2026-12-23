@@ -277,7 +277,10 @@ class SosController extends Controller
         $trip = $alert->trip_id ? Trip::find($alert->trip_id) : null;
 
         if ($trip && $trip->status === 'emergency') {
-            Trip::whereKey($trip->id)->whereNull('ended_at')->where('status', 'emergency')->update(['status' => 'active']);
+            $changed = Trip::whereKey($trip->id)->whereNull('ended_at')->where('status', 'emergency')->update(['status' => 'active']);
+            if ($changed) {
+                $trip->publishTripChange(true, [$trip->tracking_token]);
+            }
         }
 
         return response()->json([
@@ -322,7 +325,7 @@ class SosController extends Controller
         $trip = Trip::with('user:id,name')->where('tracking_token', $token)
             ->whereNull('ended_at')->whereIn('status', ['active', 'emergency'])->first();
 
-        if (!$trip) {
+        if (!$trip || !hash_equals($trip->tracking_token, $token)) {
             return response()->json(['message' => 'Tracking link expired or invalid.'], 410)->header('Cache-Control', 'no-store');
         }
 
@@ -340,7 +343,7 @@ class SosController extends Controller
                 'longitude' => $trip->last_longitude,
                 'updated_at' => $trip->last_location_at,
                 'maps_link' => $hasLocation
-                    ? "https://www.google.com/maps?q={$trip->last_latitude},{$trip->last_longitude}"
+                    ? "https://www.openstreetmap.org/?mlat={$trip->last_latitude}&mlon={$trip->last_longitude}#map=16/{$trip->last_latitude}/{$trip->last_longitude}"
                     : null,
             ],
         ])->header('Cache-Control', 'no-store');
