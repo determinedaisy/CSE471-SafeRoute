@@ -17,7 +17,7 @@ class ExportSeedData extends Command
 {
     protected $signature = 'db:export-seed
                             {tables* : The tables to export}
-                            {--scrub : Blank Telegram chat ids so real people are not messaged from a groupmate\'s PC}';
+                            {--scrub : Blank Telegram chat ids and replace emails and phone numbers, so real people\'s details are not shared}';
 
     protected $description = 'Export rows of the given tables to database/seeders/data/*.json';
 
@@ -44,6 +44,15 @@ class ExportSeedData extends Command
                     foreach ($row as $col => $value) {
                         if (str_contains($col, 'telegram_chat')) {
                             $row[$col] = null;
+                        }
+
+                        // Replace real emails and phone numbers with made-up ones.
+                        $contactId = $row['trusted_contact_id'] ?? $row['id'] ?? 0;
+                        if ($col === 'email' && $value) {
+                            $row[$col] = "contact{$contactId}@example.com";
+                        }
+                        if (in_array($col, ['phone', 'recipient'], true) && $value) {
+                            $row[$col] = '+88017' . str_pad((string) $contactId, 8, '0', STR_PAD_LEFT);
                         }
                     }
                 }
