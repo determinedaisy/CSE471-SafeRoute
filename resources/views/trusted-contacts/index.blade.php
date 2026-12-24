@@ -679,7 +679,7 @@
                                     <form
                                         action="{{ route('trusted-contacts.destroy', $contact->id) }}"
                                         method="POST"
-                                        onsubmit="return confirm('Remove this trusted contact?')">
+                                        data-confirm="Remove this trusted contact?">
 
                                         @csrf
                                         @method('DELETE')

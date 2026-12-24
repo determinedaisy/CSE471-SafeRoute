@@ -200,6 +200,7 @@ class SosController extends Controller
                 'name' => $n->trustedContact?->name,
                 'priority_order' => $n->trustedContact?->priority_order,
                 'notified_at' => $n->created_at,
+                'telegram_connected' => ! empty($n->trustedContact?->telegram_chat_id),
                 'resend_count' => (int) ($n->resend_count ?? 0),
                 'has_responded' => $n->acknowledged_at !== null,
                 'response' => $n->acknowledgement_response,

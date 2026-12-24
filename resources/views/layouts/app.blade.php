@@ -438,6 +438,7 @@
         }
     </script>
 
+    @include('partials.popups')
     @stack('scripts')
 
 </body>
