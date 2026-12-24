@@ -1280,7 +1280,7 @@ if (otherButton) {
                     pill.textContent = (c.response_label || 'Responded') + ' · ' + fmtTime(c.responded_at) + ' (' + c.response_time_seconds + 's)';
                 } else {
                     pill.className = 'sos-pill wait';
-                    pill.textContent = 'Waiting…';
+                    pill.textContent = c.telegram_connected ? 'Waiting…' : 'Waiting (not on Telegram)';
                 }
                 row.append(left, pill);
                 list.appendChild(row);
@@ -1314,7 +1314,7 @@ if (otherButton) {
     });
 
     $('sos-resolve').addEventListener('click', async () => {
-        if (!confirm('End the SOS and tell SafeRoute you are safe?')) return;
+        if (!await srConfirm('End the SOS and tell SafeRoute you are safe?')) return;
         try {
             await api('PATCH', '/sos/' + alertId + '/resolve');
             showIdle('SOS ended. Glad you are safe.');
