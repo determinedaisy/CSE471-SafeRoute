@@ -335,16 +335,37 @@
 
                     {{-- Report Unsafe Area --}}
                     <a href="{{ route('safety.report') }}"
-                       class="{{ request()->routeIs('safety.report') ? 'active' : '' }}">
+                       class="{{ request()->routeIs('safety.report') && ! in_array(request('tab'), ['requests', 'rank']) ? 'active' : '' }}">
                         <span class="nav-icon">&#9873;</span>
                         Report Unsafe Area
                     </a>
+
+                    {{-- Report Verification --}}
+                    <a href="{{ route('safety.report', ['tab' => 'requests']) }}"
+                       class="{{ request()->routeIs('safety.report') && in_array(request('tab'), ['requests', 'rank']) ? 'active' : '' }}">
+                        <span class="nav-icon">&#9733;</span>
+                        Report Verification
+                    </a>
+                    @if(auth()->user()?->role === 'admin')
+                    <a href="{{ route('safety.admin.reports') }}"
+                       class="{{ request()->routeIs('safety.admin.reports') ? 'active' : '' }}">
+                        <span class="nav-icon">&#10003;</span>
+                        Review Reports
+                    </a>
+                    @endif
 
                     {{-- Safety Heatmap --}}
                     <a href="{{ route('safety.heatmap') }}"
                        class="{{ request()->routeIs('safety.heatmap') ? 'active' : '' }}">
                         <span class="nav-icon">&#9728;</span>
                         Safety Heatmap
+                    </a>
+
+                    {{-- Safer Routes --}}
+                    <a href="{{ route('safety.safer-routes') }}"
+                       class="{{ request()->routeIs('safety.safer-routes') ? 'active' : '' }}">
+                        <span class="nav-icon">&#10148;</span>
+                        Safer Routes
                     </a>
 
                     {{-- Area Risk Summary --}}
@@ -369,6 +390,15 @@
                             My Alert History
                         </a>
                     @endif
+                    {{-- AI Backup Agent --}}
+                    @if(auth()->user()?->role === 'admin')
+                        <a href="{{ route('admin.ai-backup') }}"
+                           class="{{ request()->routeIs('admin.ai-backup*') ? 'active' : '' }}">
+                            <span class="nav-icon">✦</span>
+                            AI Backup Agent
+                        </a>
+                    @endif
+
                     {{-- Alert Log & Analytics --}}
                     @if(auth()->user()?->role === 'admin')
                         <a href="{{ route('alerts.index') }}"
