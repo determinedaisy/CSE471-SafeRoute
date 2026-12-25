@@ -825,7 +825,13 @@ function drawSelectedRoute(encodedPolyline) {
     loadNearbySafePlaces(path);
 }
 
+// FILE: resources/views/trips/index.blade.php
+// ACTION: find   let nearbySafePlacesLayer = null;   and replace that line AND the whole
+//         async function loadNearbySafePlaces(path) { ... }   with the block below.
+//         (It ends just before the "// Photon provides location search" comment.)
+
 let nearbySafePlacesLayer = null;
+const SAFE_PLACE_RADIUS_METERS = 500;
 
 async function loadNearbySafePlaces(path) {
     if (!tripMap || !Array.isArray(path) || !path.length) return;
@@ -835,8 +841,12 @@ async function loadNearbySafePlaces(path) {
     }
     nearbySafePlacesLayer.clearLayers();
 
-    // Sample up to 40 points along the route so the request stays fast.
-    const step = Math.max(1, Math.floor(path.length / 40));
+    const status = document.getElementById('mapStatus');
+    const routeLabel = (selectedRoute && selectedRoute.route) ? selectedRoute.route : 'Route';
+
+    // Send the route line itself (up to ~400 points, always including the first and last point).
+    // The server measures distance to the line between points, so thinning the path is safe.
+    const step = Math.max(1, Math.ceil(path.length / 400));
     const sampled = [];
     for (let i = 0; i < path.length; i += step) {
         sampled.push({ lat: Number(path[i][0]), lng: Number(path[i][1]) });
@@ -847,24 +857,35 @@ async function loadNearbySafePlaces(path) {
     try {
         const res = await fetch('/safe-places/data/nearby-route', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
             },
-            body: JSON.stringify({ points: sampled, radius_meters: 300 })
+            body: JSON.stringify({ points: sampled, radius_meters: SAFE_PLACE_RADIUS_METERS })
         });
-        if (!res.ok) return;
+
+        if (!res.ok) {
+            console.error('Safe places lookup failed', res.status, await res.text());
+            const reason = res.status === 419 ? 'session expired, refresh the page'
+                : res.status === 401 ? 'please log in again'
+                : `error ${res.status}`;
+            if (status) status.textContent = `${routeLabel} selected. Safe places could not be loaded (${reason}).`;
+            return;
+        }
+
         const json = await res.json();
         const places = json.data || [];
 
         places.forEach((place) => {
             const marker = L.circleMarker([place.latitude, place.longitude], {
-                radius: 8,
+                radius: 9,
                 color: '#15803d',
                 fillColor: '#22c55e',
-                fillOpacity: 0.9,
-                weight: 2
+                fillOpacity: 0.95,
+                weight: 3
             }).addTo(nearbySafePlacesLayer);
 
             const hours = place.opening_hours ? `<br><strong>Hours:</strong> ${escapeHtml(place.opening_hours)}` : '';
@@ -876,8 +897,15 @@ async function loadNearbySafePlaces(path) {
                 phone
             );
         });
+
+        if (status) {
+            status.textContent = places.length
+                ? `${routeLabel} selected. ${places.length} approved safe place${places.length === 1 ? '' : 's'} within ${SAFE_PLACE_RADIUS_METERS} m of the route (green dots).`
+                : `${routeLabel} selected. No approved safe places within ${SAFE_PLACE_RADIUS_METERS} m of this route.`;
+        }
     } catch (e) {
-        // Non-blocking: route map still works if safe places lookup fails.
+        console.error('Safe places lookup error', e);
+        if (status) status.textContent = `${routeLabel} selected. Safe places could not be loaded (network error).`;
     }
 }
 
