@@ -104,7 +104,7 @@ class HeatmapController extends Controller
                 ->whereBetween('longitude', [$lng - $dLng, $lng + $dLng]))
             ->map(function ($r) use ($lat, $lng) {
                 $r->distance_m = (int) round($this->distance($lat, $lng, (float) $r->latitude, (float) $r->longitude));
-                return $r;
+                return $r->makeHidden(['user_id', 'original_description', 'ai_edited']);
             })
             ->filter(fn ($r) => $r->distance_m <= $radius)
             ->take(20)

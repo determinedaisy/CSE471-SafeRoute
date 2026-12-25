@@ -49,9 +49,9 @@
     .sf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .sf-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
     .sf-badge { background: #d9e6e8; border-radius: 999px; padding: 4px 16px; font-size: 13px; }
-    .sf-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .sf-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .sf-tab {
-        flex: 1; border: 0; border-radius: 10px; padding: 7px 4px; cursor: pointer;
+        flex: 1 1 auto; border: 0; border-radius: 10px; padding: 7px 10px; cursor: pointer; white-space: nowrap;
         background: #eef3f4; color: #2d3b45; font-size: 12.5px;
     }
     .sf-tab.on { background: #2f7d86; color: #fff; }
@@ -131,6 +131,31 @@
 
     .sf-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #66787d; margin: 4px 0 8px; }
     .sf-legend-bar { flex: 1; height: 10px; border-radius: 999px; background: linear-gradient(90deg, #ffe08a, #ffb347, #f0603a, #c1272d, #7b1fa2); }
+
+    .rq-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; }
+    .rq-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #c1272d; color: #fff; font-size: 11px; font-weight: 700; }
+    .rk-me { background: #e4eff1; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 10px; }
+    .rk-me small { display: block; color: #66787d; margin-top: 4px; }
+    .rk-self { background: #e4eff1; }
+    .rk-note { font-size: 12px; color: #66787d; margin-top: 10px; }
+    .rk-badge { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; border-radius: 999px; padding: 1px 9px; margin-left: 4px; }
+    .rk-badge.bronze { background: #b8742a; }
+    .rk-badge.silver { background: #8d99a6; }
+    .rk-badge.gold { background: #d4a017; }
+
+    .sf-field { position: relative; }
+    .sf-suggest {
+        position: absolute; left: 0; right: 0; top: 100%; z-index: 600;
+        margin: 2px 0 0; padding: 4px 0; list-style: none;
+        background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+        max-height: 240px; overflow-y: auto; text-align: left;
+    }
+    .sf-suggest[hidden] { display: none; }
+    .sf-suggest li { padding: 8px 14px; font-size: 13px; line-height: 1.35; color: #2d3b45; cursor: pointer; }
+    .sf-suggest li:hover, .sf-suggest li.on { background: #e4eff1; }
+    .sf-search .sf-suggest { left: 8px; right: 8px; top: calc(100% + 4px); }
+    .sf-input:not([readonly]) { outline: none; }
+    .sf-input:focus { background: #e4eff1; border-bottom-color: #2f7d86; }
 
     .flatpickr-calendar { z-index: 2000 !important; }
 

@@ -12,7 +12,7 @@
 
     <div class="sf-search">
         <span>&#128269;</span>
-        <input type="text" id="searchBox" placeholder="Search for Location">
+        <input type="text" id="searchBox" autocomplete="off" placeholder="Search for Location">
         <button type="button" id="searchBtn" aria-label="Search">&rarr;</button>
     </div>
 
@@ -31,7 +31,7 @@
 
         <div class="sf-field">
             <div class="sf-label"><div class="lt"><span class="ic">&#128205;</span>Location Details</div></div>
-            <input class="sf-input" id="location" placeholder="Search a place above or tap a hotspot" readonly>
+            <input class="sf-input" id="location" type="text" autocomplete="off" placeholder="Search a place, or tap a hotspot">
         </div>
 
         <div class="sf-field">
@@ -87,6 +87,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+@include('safety._autocomplete')
+@include('safety._ping')
 <script>
 (function () {
     const BASE = "{{ url('/safety/data') }}";
@@ -168,10 +170,20 @@
         return p;
     }
 
+    // "Other" in the database is shown as "Others" and always sits last in the list.
     api('/categories').then((list) => {
+        const rest = list.filter((c) => c.name !== 'Other');
+        const other = list.find((c) => c.name === 'Other');
         $('category').innerHTML = '<option value="">All categories</option>' +
-            list.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+            rest.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') +
+            (other ? '<option value="' + other.id + '">Others</option>' : '');
     }).catch(() => say('Could not load categories.', 'err'));
+
+    // Shows "Others: Stray dogs" for custom categories.
+    function catName(r) {
+        const n = r.category ? r.category.name : '';
+        return n === 'Other' ? (r.custom_category ? 'Others: ' + r.custom_category : 'Others') : n;
+    }
 
     // ---------- heatmap ----------
     async function loadHeat() {
@@ -228,7 +240,7 @@
             if (!data.reports.length) { $('incidentList').innerHTML = '<li class="sf-empty">No verified reports here.</li>'; return; }
             $('incidentList').innerHTML = data.reports.map((r) =>
                 '<li class="sf-item" data-lat="' + r.latitude + '" data-lng="' + r.longitude + '">' +
-                '<strong>' + esc(r.category ? r.category.name : '') + '</strong> &middot; ' + esc(r.description) +
+                '<strong>' + esc(catName(r)) + '</strong> &middot; ' + esc(r.description) +
                 '<small>' + esc(r.incident_date + ' ' + r.incident_time) + ' &middot; ' + r.distance_m + ' m away</small></li>'
             ).join('');
         } catch (e) {
@@ -248,7 +260,7 @@
         $('summary').textContent = 'Gemini is summarising...';
         try {
             const items = lastReports.map((r) => ({
-                category: r.category ? r.category.name : '',
+                category: catName(r),
                 description: r.description,
                 when: r.incident_date + ' ' + r.incident_time,
             }));
@@ -298,27 +310,40 @@
     let lastPlace = null;
     let youMarker = null;
 
-    async function search() {
-        const q = $('searchBox').value.trim();
+    function goTo(j) {
+        focusPlace(j);
+        lastPlace = j;
+        if (placeMarker) map.removeLayer(placeMarker);
+        placeMarker = L.marker([j.lat, j.lng]).addTo(map).bindTooltip(j.label);
+        $('location').value = j.label;
+        $('searchBox').value = j.label;
+        pinned = null;
+        if (selected) { map.removeLayer(selected); selected = null; }
+        $('resetArea').style.display = 'none';
+        $('listTitle').textContent = 'Lists of Incidents';
+        setTimeout(loadList, 400);
+    }
+
+    async function search(q) {
+        q = (q || $('searchBox').value).trim();
         if (!q) return;
         try {
-            const j = await api('/geo/search', { q: q });
-            focusPlace(j);
-            lastPlace = j;
-            if (placeMarker) map.removeLayer(placeMarker);
-            placeMarker = L.marker([j.lat, j.lng]).addTo(map).bindTooltip(j.label);
-            $('location').value = j.label;
-            pinned = null;
-            if (selected) { map.removeLayer(selected); selected = null; }
-            $('resetArea').style.display = 'none';
-            $('listTitle').textContent = 'Lists of Incidents';
-            setTimeout(loadList, 400);
+            goTo(await api('/geo/search', { q: q }));
         } catch (e) {
             say(e.message, 'err');
         }
     }
-    $('searchBtn').addEventListener('click', search);
-    $('searchBox').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+    $('searchBtn').addEventListener('click', () => search());
+
+    // Both the top bar and the card's Location Details box search as you type.
+    const suggestOpts = {
+        url: BASE + '/geo/suggest',
+        bias: () => ({ lat: map.getCenter().lat, lng: map.getCenter().lng }),
+        onPick: goTo,
+        onEnter: search,
+    };
+    sfAutocomplete($('searchBox'), suggestOpts);
+    sfAutocomplete($('location'), suggestOpts);
 
     $('locateBtn').addEventListener('click', () => {
         if (lastPlace) { focusPlace(lastPlace); return; }

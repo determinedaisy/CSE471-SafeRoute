@@ -167,6 +167,36 @@
                 Open Reporting &rarr;
             </a>
         </div>
+        @if(auth()->user()?->role === 'admin')
+        <div class="dashboard-card">
+            <div class="icon">&#10003;</div>
+            <h3>Review Reports</h3>
+            <p>See which commuter filed each report, then approve it for the heatmap or reject it.</p>
+            <a href="{{ route('safety.admin.reports') }}" class="dashboard-link">
+                Open Review Queue &rarr;
+            </a>
+        </div>
+        @endif
+
+        {{-- Report Verification --}}
+        <div class="dashboard-card">
+            <div class="icon">&#9733;</div>
+            <h3>Report Verification</h3>
+            <p>Confirm incidents near you, earn points and badges, and see the top reporters.</p>
+            <a href="{{ route('safety.report', ['tab' => 'requests']) }}" class="dashboard-link">
+                Open Verification &rarr;
+            </a>
+        </div>
+
+        {{-- Safer Routes --}}
+        <div class="dashboard-card">
+            <div class="icon">&#10148;</div>
+            <h3>Safer Routes</h3>
+            <p>Compare the fastest route with the safest one, scored against verified reports.</p>
+            <a href="{{ route('safety.safer-routes') }}" class="dashboard-link">
+                Compare Routes &rarr;
+            </a>
+        </div>
 
         {{-- Safety Heatmap --}}
         <div class="dashboard-card">
@@ -186,6 +216,18 @@
                 <p>Review SOS alert history, notification records, and safety analytics.</p>
                 <a href="{{ route('alerts.index') }}" class="dashboard-link">
                     View Alert Log &rarr;
+                </a>
+            </div>
+        @endif
+
+        {{-- AI Backup Agent --}}
+        @if(auth()->user()?->role === 'admin')
+            <div class="dashboard-card">
+                <div class="icon">✦</div>
+                <h3>AI Backup Agent</h3>
+                <p>Monitor admin attendance and provide temporary AI assistance when needed.</p>
+                <a href="{{ route('admin.ai-backup') }}" class="dashboard-link">
+                    Open AI Backup Agent &rarr;
                 </a>
             </div>
         @endif
