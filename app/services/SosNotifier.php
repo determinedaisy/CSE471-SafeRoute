@@ -81,6 +81,16 @@ class SosNotifier
      */
     public function escalate(SosAlert $alert): array
     {
+        // Stop two re-sends of the same alert from running at the same time
+        if (! \Illuminate\Support\Facades\Cache::lock('sos-escalate-' . $alert->id, 30)->get()) {
+            return [
+                'resent_to' => [],
+                'next_contact_notified' => null,
+                'no_more_contacts' => false,
+                'escalation_count' => $alert->escalation_count ?? 0,
+            ];
+        }
+
         $alert->loadMissing('notifications');
 
         $notifiedIds = $alert->notifications->pluck('trusted_contact_id')->filter()->all();
@@ -112,6 +122,7 @@ class SosNotifier
         // 2) Next verified contact in priority order who has NOT been notified yet
         $next = TrustedContact::where('user_id', $alert->user_id)
             ->whereNotNull('phone_verified_at')
+            ->where(fn ($q) => $q->whereNotNull('telegram_chat_id')->orWhere('email', '!=', ''))
             ->whereNotIn('id', $notifiedIds)
             ->orderBy('priority_order')
             ->orderBy('id')
