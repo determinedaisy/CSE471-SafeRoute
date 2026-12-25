@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 class SafetyReport extends Model
@@ -19,6 +20,33 @@ class SafetyReport extends Model
     ];
 
     protected $casts = ['ai_edited' => 'boolean'];
+
+    // The typed-in category (only for "Other") lives in its own table. It is loaded with every
+    // report and shown in JSON as `custom_category`, so the pages work exactly as before.
+    protected $with = ['customCategoryRecord'];
+    protected $hidden = ['customCategoryRecord'];
+    protected $appends = ['custom_category'];
+
+    public function customCategoryRecord()
+    {
+        return $this->hasOne(ReportCustomCategory::class, 'report_id');
+    }
+
+    protected function customCategory(): Attribute
+    {
+        return Attribute::get(fn () => $this->customCategoryRecord?->name);
+    }
+
+    // Save or clear the typed-in category for this report.
+    public function setCustomCategory(?string $name): void
+    {
+        if ($name === null) {
+            $this->customCategoryRecord()->delete();
+        } else {
+            $this->customCategoryRecord()->updateOrCreate(['report_id' => $this->id], ['name' => $name]);
+        }
+        $this->load('customCategoryRecord');
+    }
 
     public function category()
     {

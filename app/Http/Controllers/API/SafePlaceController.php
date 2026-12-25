@@ -228,39 +228,34 @@ class SafePlaceController extends Controller
         return $earthRadiusKm * 2 * atan2(sqrt($a), sqrt(1 - $a));
     }
 
+// FILE: app/Http/Controllers/API/SafePlaceController.php
+// ACTION: replace the whole nearbyAlongRoute() method (the last method in the class)
+//         with the two methods below. Keep haversineKm() and everything else as it is.
+
     /**
      * Suggest approved safe places within a short distance (default 300m) of a planned route or active trip.
+     * Distance is measured to the route LINE (every segment between two points), not just to the points,
+     * so a place beside a long straight road is still found.
      */
     public function nearbyAlongRoute(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'points' => ['required', 'array', 'min:1', 'max:500'],
+            'points' => ['required', 'array', 'min:1', 'max:2000'],
             'points.*.lat' => ['required', 'numeric', 'between:-90,90'],
             'points.*.lng' => ['required', 'numeric', 'between:-180,180'],
             'radius_meters' => ['nullable', 'numeric', 'min:50', 'max:5000'],
         ]);
 
         $radiusMeters = (float) ($validated['radius_meters'] ?? 300);
-        $points = $validated['points'];
+        $points = array_values($validated['points']);
 
         $places = SafePlace::where('status', 'approved')
             ->get(['id', 'name', 'category', 'address', 'latitude', 'longitude', 'phone', 'opening_hours'])
             ->map(function (SafePlace $place) use ($points) {
-                $minKm = INF;
-                foreach ($points as $pt) {
-                    $km = self::haversineKm(
-                        (float) $pt['lat'],
-                        (float) $pt['lng'],
-                        (float) $place->latitude,
-                        (float) $place->longitude
-                    );
-                    if ($km < $minKm) {
-                        $minKm = $km;
-                    }
-                }
+                $meters = self::distanceToRouteMeters((float) $place->latitude, (float) $place->longitude, $points);
 
-                $place->setAttribute('distance_meters', (int) round($minKm * 1000));
-                $place->setAttribute('distance_km', round($minKm, 3));
+                $place->setAttribute('distance_meters', (int) round($meters));
+                $place->setAttribute('distance_km', round($meters / 1000, 3));
 
                 return $place;
             })
@@ -273,5 +268,45 @@ class SafePlaceController extends Controller
             'radius_meters' => $radiusMeters,
             'data' => $places,
         ]);
+    }
+
+    /**
+     * Shortest distance in metres from a place to a route made of [lat,lng] points,
+     * measured to the line segments between the points (flat-earth maths is accurate at city scale).
+     *
+     * @param  array<int, array{lat: float|string, lng: float|string}>  $points
+     */
+    private static function distanceToRouteMeters(float $lat, float $lng, array $points): float
+    {
+        $metersPerDegLat = 111320.0;
+        $metersPerDegLng = 111320.0 * cos(deg2rad($lat));
+
+        $min = INF;
+        $prevX = null;
+        $prevY = null;
+
+        foreach ($points as $point) {
+            // Local x/y in metres with the place at (0, 0).
+            $x = ((float) $point['lng'] - $lng) * $metersPerDegLng;
+            $y = ((float) $point['lat'] - $lat) * $metersPerDegLat;
+
+            $min = min($min, hypot($x, $y));
+
+            if ($prevX !== null) {
+                $dx = $x - $prevX;
+                $dy = $y - $prevY;
+                $lengthSquared = $dx * $dx + $dy * $dy;
+
+                if ($lengthSquared > 0) {
+                    $t = max(0.0, min(1.0, -($prevX * $dx + $prevY * $dy) / $lengthSquared));
+                    $min = min($min, hypot($prevX + $t * $dx, $prevY + $t * $dy));
+                }
+            }
+
+            $prevX = $x;
+            $prevY = $y;
+        }
+
+        return $min;
     }
 }
