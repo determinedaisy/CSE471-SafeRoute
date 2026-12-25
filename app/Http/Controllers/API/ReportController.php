@@ -279,28 +279,6 @@ class ReportController extends Controller
             'remarks' => 'nullable|string|max:255',
         ]);
 
-        if ($data['status'] === 'confirmed') {
-            $commuterCount = Confirmation::query()
-                ->where('report_id', $report->id)
-                ->where('decision', 'confirmed')
-                ->whereIn('user_id', User::where('role', 'commuter')->select('id'))
-                ->distinct()
-                ->count('user_id');
-
-            $needed = (int) config('safety_confirm.confirmations_needed', 2);
-
-            $hasTopApproval = app(ReportVerifier::class)->hasTopReporterApproval($report);
-
-            if ($commuterCount < $needed || ! $hasTopApproval) {
-                return response()->json([
-                    'message' => 'Approval is locked until the required commuter confirmations and separate top-five approval are complete.',
-                    'commuter_confirmations' => $commuterCount,
-                    'required_confirmations' => $needed,
-                    'top_five_approved' => $hasTopApproval,
-                ], 422);
-            }
-        }
-
         ReportVerification::updateOrCreate(
             ['report_id' => $report->id, 'verified_by' => $request->user()->id],
             ['status' => $data['status'], 'remarks' => $data['remarks'] ?? null]

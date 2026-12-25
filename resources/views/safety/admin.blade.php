@@ -114,8 +114,7 @@
                 ? '<small>' + (r.review.decision === 'confirmed' ? 'Approved' : 'Rejected') + ' by ' + esc(r.review.by || 'an admin') + (r.review.remarks ? ' - ' + esc(r.review.remarks) : '') + '</small>'
                 : '';
             const progress = r.community_progress || {};
-            const ready = !!r.community_ready;
-            const approve = r.status !== 'verified' ? '<button type="button" class="good" data-id="' + r.id + '" data-vote="confirmed" ' + (!ready ? 'disabled title="Complete both community stages first"' : '') + '>Approve</button>' : '';
+            const approve = r.status !== 'verified' ? '<button type="button" class="good" data-id="' + r.id + '" data-vote="confirmed">Approve</button>' : '';
             const reject = r.status !== 'rejected' ? '<button type="button" class="bad" data-id="' + r.id + '" data-vote="rejected">' + (r.status === 'verified' ? 'Unpublish' : 'Reject') + '</button>' : '';
             return '<tr>' +
                 '<td><strong>' + esc(u.name || 'Unknown') + '</strong><small>' + esc(u.email || '') + '</small><small>' + esc(u.phone || '') + '</small></td>' +
