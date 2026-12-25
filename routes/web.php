@@ -12,6 +12,7 @@ use App\Http\Controllers\API\AreaRiskSummaryController;
 use App\Http\Controllers\API\SafePlaceController;
 use App\Http\Controllers\AcknowledgementController;
 use App\Http\Controllers\Api\AdminTripController;
+use App\Http\Controllers\Admin\AiBackupController;
 // Public homepage
 Route::get('/', function () {
     if (Auth::check()) {
@@ -197,7 +198,19 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/alert-log/timeline', [AlertController::class, 'adminTimeline'])
             ->name('alerts.timeline');
-           // Admin Trip Statistics
+           // AI Backup Agent — isolated admin module
+        Route::view('/admin/ai-backup', 'admin.ai-backup')
+            ->name('admin.ai-backup');
+	Route::prefix('admin/ai-backup')->name('admin.ai-backup.')->controller(AiBackupController::class)->group(function () {
+    		Route::get('/status', 'status')->name('status');
+    		Route::post('/enable', 'enable')->name('enable');
+    		Route::post('/disable', 'disable')->name('disable');
+    		Route::post('/touch', 'touch')->name('touch');
+    		Route::post('/configure', 'configure')->name('configure');
+        Route::post('/analyze', 'analyze')->name('analyze');
+	});
+
+        // Admin Trip Statistics
     Route::view('/admin/trip-statistics', 'admin.trip-statistics')
         ->name('admin.trip-statistics');
 

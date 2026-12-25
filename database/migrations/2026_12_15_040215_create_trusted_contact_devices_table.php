@@ -15,7 +15,7 @@ return new class extends Migration
                 ->constrained()
                 ->cascadeOnDelete();
 
-            $table->text('fcm_token')->unique();
+            $table->string('fcm_token', 500)->unique();
 
             $table->string('device_name')->nullable();
 
