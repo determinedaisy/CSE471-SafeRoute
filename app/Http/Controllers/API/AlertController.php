@@ -595,7 +595,7 @@ public function storeSms(Request $request)
     /**
      * SOS text: commuter's name + their message + last known location + live tracking link.
      */
-    private function buildSosMessage( $user, string $message,float $latitude, float $longitude, ?string $trackingUrl): string
+    private function buildSosMessage( $user, string $message, ?float $latitude, ?float $longitude, ?string $trackingUrl): string
     {
         $text = "SOS ALERT from {$user->name}:\n" . $message;
 

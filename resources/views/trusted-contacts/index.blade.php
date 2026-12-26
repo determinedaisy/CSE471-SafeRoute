@@ -936,11 +936,7 @@
 
                     <div class="tc-form-group">
                         <label>Relationship</label>
-                        <input
-                            type="text"
-                            name="relationship"
-                            value="{{ old('relationship') }}"
-                            placeholder="Family, friend, etc.">
+                        <input type="text" name="relations" placeholder="Family, Friends etc.">
                     </div>
 
                     <p style="font-size:11px;color:#819295;line-height:1.7;margin:12px 0;">
@@ -953,7 +949,7 @@
                         class="tc-btn tc-btn-primary"
                         style="width:100%;margin-top:10px;">
 
-                        + Add trusted contact
+                        + Add Trusted Contacts
 
                     </button>
 
