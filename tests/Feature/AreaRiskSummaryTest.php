@@ -34,6 +34,7 @@ class AreaRiskSummaryTest extends TestCase
             '2026_12_03_203309_create_safety_categories_table.php',
             '2026_12_03_203410_create_safety_reports_table.php',
             '2026_12_07_120000_add_incident_details_to_safety_reports_table.php',
+            '2026_12_16_130000_create_report_custom_categories_table.php',
             '2026_12_03_203732_create_activity_logs_table.php',
         ] as $migration) {
             (require database_path("migrations/{$migration}"))->up();

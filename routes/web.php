@@ -94,6 +94,13 @@ Route::middleware('auth')->group(function () {
         return view('dashboard');
     })->name('dashboard');
 
+    // Weekly email digest opt-in
+    Route::post('/weekly-digest', function (\Illuminate\Http\Request $request) {
+        $request->user()->update(['weekly_digest_enabled' => $request->boolean('enabled')]);
+
+        return back();
+    })->name('weekly-digest.update');
+
     // Logout
     Route::post('/logout', [LoginController::class, 'destroy'])
         ->name('logout');

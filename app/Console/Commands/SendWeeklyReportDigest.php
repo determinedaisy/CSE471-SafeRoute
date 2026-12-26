@@ -6,6 +6,8 @@ use App\Mail\WeeklyRouteDigestMail;
 use App\Models\SafetyReport;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -42,27 +44,25 @@ class SendWeeklyReportDigest extends Command
                     $routeDigests = collect();
 
                     foreach ($user->savedRoutes as $route) {
-                        $matching = $recentReports->filter(function (SafetyReport $report) use ($route) {
-                            $nearStart = $this->haversineKm(
-                                (float) $route->start_lat,
-                                (float) $route->start_lng,
-                                (float) $report->latitude,
-                                (float) $report->longitude
-                            ) <= 1.0;
+                        // Saved routes store place names, so look up their coordinates first.
+                        $ends = array_filter([
+                            $this->coordinates($route->start_location),
+                            $this->coordinates($route->destination),
+                        ]);
 
-                            $nearEnd = $this->haversineKm(
-                                (float) $route->end_lat,
-                                (float) $route->end_lng,
-                                (float) $report->latitude,
-                                (float) $report->longitude
-                            ) <= 1.0;
+                        $matching = $recentReports->filter(function (SafetyReport $report) use ($ends) {
+                            foreach ($ends as [$lat, $lng]) {
+                                if ($this->haversineKm($lat, $lng, (float) $report->latitude, (float) $report->longitude) <= 1.0) {
+                                    return true;
+                                }
+                            }
 
-                            return $nearStart || $nearEnd;
+                            return false;
                         })->values();
 
                         if ($matching->isNotEmpty()) {
                             $routeDigests->push([
-                                'route_name' => $route->name ?? "{$route->start_address} to {$route->end_address}",
+                                'route_name' => $route->name ?? "{$route->start_location} to {$route->destination}",
                                 'reports' => $matching,
                             ]);
                         }
@@ -83,6 +83,39 @@ class SendWeeklyReportDigest extends Command
 
         $this->info("Sent {$sentCount} weekly digest email(s).");
         return self::SUCCESS;
+    }
+
+    /** [lat, lng] for a place name, or null if it cannot be found. */
+    private function coordinates(string $place): ?array
+    {
+        $key = 'digest-geo:' . md5(mb_strtolower($place));
+
+        if ($cached = Cache::get($key)) {
+            return $cached;
+        }
+
+        try {
+            sleep(app()->runningUnitTests() ? 0 : 1); // the free Nominatim service allows 1 request per second
+
+            $hit = Http::timeout(10)->withHeaders(['User-Agent' => 'SafeRoute-CSE471/1.0'])
+                ->get('https://nominatim.openstreetmap.org/search', ['format' => 'jsonv2', 'limit' => 1, 'q' => $place])
+                ->json('0');
+        } catch (\Throwable $e) {
+            Log::warning('Weekly digest location lookup failed: ' . $e->getMessage());
+
+            return null;
+        }
+
+        if (! isset($hit['lat'], $hit['lon'])) {
+            Log::warning("Weekly digest could not locate: {$place}");
+
+            return null;
+        }
+
+        $point = [(float) $hit['lat'], (float) $hit['lon']];
+        Cache::put($key, $point, now()->addDays(30));
+
+        return $point;
     }
 
     private function haversineKm(float $lat1, float $lng1, float $lat2, float $lng2): float

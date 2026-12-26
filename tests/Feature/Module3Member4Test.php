@@ -32,20 +32,18 @@ class Module3Member4Test extends TestCase
         $this->actingAs($user, 'sanctum');
 
         $startRes = $this->postJson('/api/trips/start', [
-            'start_address' => 'Dhanmondi',
-            'end_address' => 'BRACU',
-            'start_lat' => 23.7461,
-            'start_lng' => 90.3742,
-            'end_lat' => 23.7806,
-            'end_lng' => 90.4071,
+            'start_location' => 'Dhanmondi',
+            'destination' => 'BRACU',
             'travel_mode' => 'walking',
+            'distance_km' => 5,
+            'estimated_duration_minutes' => 60,
         ]);
 
         $startRes->assertStatus(201);
-        Mail::assertSent(TripStartedMail::class, fn ($mail) => $mail->hasTo('commuter@example.com'));
+        Mail::assertSent(TripStartedMail::class, fn ($mail) => $mail->hasTo('commuter@example.com') && str_contains($mail->render(), 'Dhanmondi'));
 
         $tripId = $startRes->json('data.id');
-        $completeRes = $this->postJson("/api/trips/{$tripId}/complete");
+        $completeRes = $this->patchJson("/api/trips/{$tripId}/complete");
 
         $completeRes->assertStatus(200);
         Mail::assertSent(TripCompletedMail::class, fn ($mail) => $mail->hasTo('commuter@example.com'));
@@ -58,8 +56,8 @@ class Module3Member4Test extends TestCase
         $user = User::factory()->create(['name' => 'Ayesha']);
         $trip = Trip::create([
             'user_id' => $user->id,
-            'start_address' => 'Dhanmondi',
-            'end_address' => 'Gulshan',
+            'start_location' => 'Dhanmondi',
+            'destination' => 'Gulshan',
             'travel_mode' => 'walking',
             'status' => 'emergency',
             'started_at' => now(),
@@ -79,6 +77,7 @@ class Module3Member4Test extends TestCase
             'user_id' => $user->id,
             'trip_id' => $trip->id,
             'alert_type' => 'manual_sos',
+            'triggered_at' => now(),
             'message' => 'Help needed at Dhanmondi 27',
             'status' => 'active',
         ]);
@@ -108,7 +107,7 @@ class Module3Member4Test extends TestCase
         ]);
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson("/api/reports/{$report->id}")
+            ->postJson("/api/reports/{$report->id}/verify", ['status' => 'rejected'])
             ->assertStatus(200);
 
         Mail::assertSent(ReportStatusMail::class, fn ($mail) => $mail->hasTo('reporter@example.com'));
@@ -126,12 +125,11 @@ class Module3Member4Test extends TestCase
         SavedRoute::create([
             'user_id' => $user->id,
             'name' => 'Home to Uni',
-            'start_address' => 'Dhanmondi',
-            'end_address' => 'Gulshan',
-            'start_lat' => 23.7461,
-            'start_lng' => 90.3742,
-            'end_lat' => 23.7806,
-            'end_lng' => 90.4071,
+            'start_location' => 'Dhanmondi',
+            'destination' => 'Gulshan',
+            'travel_mode' => 'walking',
+            'distance_km' => 5,
+            'estimated_duration_minutes' => 60,
         ]);
 
         $category = SafetyCategory::create(['name' => 'Theft']);
@@ -145,6 +143,8 @@ class Module3Member4Test extends TestCase
             'severity' => 4,
             'status' => 'verified',
         ]);
+
+        \Illuminate\Support\Facades\Http::fake(['nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([['lat' => '23.7461', 'lon' => '90.3742']])]);
 
         $this->artisan('saferoute:send-weekly-digest')->assertExitCode(0);
 

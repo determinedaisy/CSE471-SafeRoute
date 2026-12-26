@@ -281,6 +281,16 @@
             <span>Account Type</span>
             <span>{{ ucfirst(Auth::user()->role) }}</span>
         </div>
+
+        <form method="POST" action="{{ route('weekly-digest.update') }}" class="info-row">
+            @csrf
+            <span>Weekly email digest</span>
+            <label>
+                <input type="checkbox" name="enabled" value="1" onchange="this.form.submit()"
+                    @checked(Auth::user()->weekly_digest_enabled)>
+                Email me new reports along my saved routes
+            </label>
+        </form>
     </div>
 
 </div>

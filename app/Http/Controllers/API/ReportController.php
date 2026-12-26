@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ReportStatusMail;
 use App\Models\ReportVerification;
 use App\Models\SafetyCategory;
 use App\Models\SafetyReport;
@@ -13,6 +14,8 @@ use App\Safety\Verification\ReporterEligibility;
 use App\Safety\Verification\ReportVerifier;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class ReportController extends Controller
@@ -306,7 +309,20 @@ class ReportController extends Controller
             ['status' => $data['status'], 'remarks' => $data['remarks'] ?? null]
         );
 
+        $previousStatus = $report->status;
         $report->update(['status' => $data['status'] === 'confirmed' ? 'verified' : 'rejected']);
+
+        // Email the author, but only when the status really changed.
+        if ($report->status !== $previousStatus && $report->user?->email) {
+            try {
+                Mail::to($report->user->email)->send(
+                    ReportStatusMail::fromReport($report, $report->status === 'verified' ? 'verified' : 'removed')
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Report status email failed: ' . $e->getMessage());
+            }
+        }
+
         if ($data['status'] === 'confirmed') {
             app(ReportVerifier::class)->celebrate($report);   // points + notification for the author
         }
