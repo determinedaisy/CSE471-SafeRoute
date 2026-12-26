@@ -20,7 +20,7 @@ return [
         'exempt_roles'         => ['admin'],
         'top_n'                => 5,                                              // only the top N reporters hold badges / verify instantly
         'points'               => ['report_verified' => 50, 'confirmation_given' => 10],
-        'badge_tiers'          => ['gold' => 1500, 'silver' => 1000, 'bronze' => 500],   // highest first
+        'badge_tiers'          => ['gold' => 1500, 'silver' => 1000, 'bronze' => 1],   // highest first
         'suspension'           => ['strikes' => 3, 'days' => 7],                  // used when admins mark reports as false
     ],
 ];

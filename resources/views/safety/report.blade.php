@@ -461,7 +461,7 @@
                 '<small>' + r.points + ' pts &middot; ' + r.verified_reports + ' verified report' + (r.verified_reports === 1 ? '' : 's') + '</small></li>'
             ).join('') : '<li class="sf-empty">No ranked reporters yet.</li>';
             const t = me.badge_tiers;
-            $('rkNote').textContent = 'Badges go to the top ' + me.top_n + ' reporters only: Bronze ' + t.bronze + ' pts, Silver ' + t.silver + ' pts, Gold ' + t.gold + ' pts.';
+            $('rkNote').textContent = 'Each of the top ' + me.top_n + ' reporters gets a badge: Gold from ' + t.gold + ' pts, Silver from ' + t.silver + ' pts, otherwise Bronze.';
         } catch (e) {
             say($('msg'), e.message, 'err');
         }
