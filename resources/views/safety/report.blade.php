@@ -28,7 +28,6 @@
             <button type="button" class="sf-tab on" data-tab="file">File</button>
             <button type="button" class="sf-tab" data-tab="mine">My reports</button>
             <button type="button" class="sf-tab" data-tab="rank">Ranking</button>
-            <button type="button" class="sf-tab" data-tab="requests">Requests<span id="reqCount" class="rq-count" style="display:none"></span></button>
         </div>
 
         {{-- FILE / EDIT --}}
@@ -79,17 +78,6 @@
         {{-- MY REPORTS --}}
         <div id="tab-mine" style="display:none">
             <ul class="sf-list" id="mineList"></ul>
-        </div>
-
-        {{-- REQUESTS --}}
-        <div id="tab-requests" style="display:none">
-            <div class="rk-me">
-                <strong>Help verify nearby reports</strong>
-                <label class="rq-check"><input type="checkbox" id="consentLoc"> Share my location while I use SafeRoute, so I can be asked to confirm incidents I was near</label>
-                <label class="rq-check"><input type="checkbox" id="consentMail"> Also email me confirmation requests</label>
-                <small>You can turn these off any time, and turning sharing off deletes your stored locations. Not confirming never counts against you.</small>
-            </div>
-            <ul class="sf-list" id="reqList"></ul>
         </div>
 
         {{-- RANKING --}}
@@ -479,101 +467,15 @@
         }
     }
 
-    // ---------- confirmation requests ----------
-    function setReqCount(n) {
-        $('reqCount').textContent = n;
-        $('reqCount').style.display = n > 0 ? '' : 'none';
-    }
-
-    function reqHtml(i) {
-        let state = '';
-
-        if (i.type === 'confirm_request') {
-            if (i.my_decision === 'confirmed') state = '<small>You confirmed this.</small>';
-            else if (i.my_decision === 'declined') state = '<small>You said you could not confirm.</small>';
-            else if (i.can_act) state = '<div class="row"><button type="button" data-req="' + i.report_id + '" data-decision="confirm">I can confirm</button>' +
-                '<button type="button" data-req="' + i.report_id + '" data-decision="decline">I cannot confirm</button></div>';
-            else state = '<small>This report no longer needs confirmation.</small>';
-        } else if (i.type === 'top_five_approval_request') {
-            if (i.my_top_approval) state = '<small>You approved this as a top-five reporter.</small>';
-            else if (i.can_top_approve) state = '<div class="row"><button type="button" data-top-approve="' + i.report_id + '">Approve as top-five reporter</button></div>';
-            else state = '<small>This request is no longer available.</small>';
-        }
-
-        return '<li class="sf-item' + (i.read ? '' : ' rk-self') + '"><strong>' + esc(i.title) + '</strong><br>' + esc(i.body) + state + '</li>';
-    }
-
-    async function loadRequests() {
-        try {
-            const [c, n] = await Promise.all([api('/verification/consent'), api('/verification/notifications')]);
-            $('consentLoc').checked = !!c.share_location;
-            $('consentMail').checked = !!c.email_requests;
-            $('consentMail').disabled = !c.share_location;
-            $('reqList').innerHTML = n.items.length ? n.items.map(reqHtml).join('') : '<li class="sf-empty">No requests right now.</li>';
-            setReqCount(0);
-            if (n.unread > 0) api('/verification/notifications/read-all', { method: 'POST', body: {} }).catch(() => {});
-        } catch (e) {
-            say($('msg'), e.message, 'err');
-        }
-    }
-
-    async function saveConsent() {
-        try {
-            const c = await api('/verification/consent', { method: 'PUT', body: { share_location: $('consentLoc').checked, email_requests: $('consentMail').checked } });
-            $('consentMail').disabled = !c.share_location;
-            $('consentMail').checked = c.email_requests;
-            window.dispatchEvent(new CustomEvent('safety-consent', { detail: c.share_location }));
-            say($('msg'), c.share_location ? 'Saved. Thank you for helping verify reports.' : 'Saved. Sharing is off and stored locations were deleted.', 'ok');
-        } catch (e) {
-            say($('msg'), e.message, 'err');
-        }
-    }
-    $('consentLoc').addEventListener('change', saveConsent);
-    $('consentMail').addEventListener('change', saveConsent);
-
-    $('reqList').addEventListener('click', async (e) => {
-        const top = e.target.closest('[data-top-approve]');
-        if (top) {
-            top.disabled = true;
-            try {
-                const r = await api('/verification/reports/' + top.dataset.topApprove + '/top-approve', {
-                    method: 'POST',
-                    body: {}
-                });
-                say($('msg'), r.message, 'ok');
-            } catch (err) {
-                say($('msg'), err.message, 'err');
-            }
-            loadRequests();
-            return;
-        }
-
-        const b = e.target.closest('[data-req]');
-        if (!b) return;
-        b.disabled = true;
-        try {
-            const r = await api('/verification/reports/' + b.dataset.req + '/respond', {
-                method: 'POST',
-                body: { decision: b.dataset.decision }
-            });
-            say($('msg'), r.message, 'ok');
-        } catch (err) {
-            say($('msg'), err.message, 'err');
-        }
-        loadRequests();
-    });
-
-    api('/verification/notifications').then((n) => setReqCount(n.unread)).catch(() => {});
     const wantedTab = new URLSearchParams(location.search).get('tab');
-    if (['mine', 'rank', 'requests'].includes(wantedTab)) setTimeout(() => showTab(wantedTab), 0);
+    if (['mine', 'rank'].includes(wantedTab)) setTimeout(() => showTab(wantedTab), 0);
 
     // ---------- tabs ----------
     function showTab(name) {
-        ['file', 'mine', 'rank', 'requests'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
+        ['file', 'mine', 'rank'].forEach((t) => { $('tab-' + t).style.display = t === name ? '' : 'none'; });
         document.querySelectorAll('.sf-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
         if (name === 'mine') loadMine();
         if (name === 'rank') loadRanking();
-        if (name === 'requests') loadRequests();
     }
     document.querySelectorAll('.sf-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 

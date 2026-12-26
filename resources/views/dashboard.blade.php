@@ -170,9 +170,9 @@
         @if(auth()->user()?->role === 'admin')
         <div class="dashboard-card">
             <div class="icon">&#10003;</div>
-            <h3>Review Reports</h3>
+            <h3>Report Verification</h3>
             <p>See which commuter filed each report, then approve it for the heatmap or reject it.</p>
-            <a href="{{ route('safety.admin.reports') }}" class="dashboard-link">
+            <a href="{{ route('safety.verification') }}" class="dashboard-link">
                 Open Review Queue &rarr;
             </a>
         </div>
@@ -183,7 +183,7 @@
             <div class="icon">&#9733;</div>
             <h3>Report Verification</h3>
             <p>Confirm incidents near you, earn points and badges, and see the top reporters.</p>
-            <a href="{{ route('safety.report', ['tab' => 'requests']) }}" class="dashboard-link">
+            <a href="{{ route('safety.verification') }}" class="dashboard-link">
                 Open Verification &rarr;
             </a>
         </div>

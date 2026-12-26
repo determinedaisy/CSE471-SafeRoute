@@ -84,7 +84,7 @@ class ConfirmationRequester
             $asked++;
 
             if (($consents[$id]->email_requests ?? false) && $user->email) {
-                $link = url('/safety/report?tab=requests');
+                $link = url('/safety/verification');
                 $html = '<p>Hi ' . e($user->name) . ',</p>'
                     . '<p>An incident was reported (<strong>' . e($category) . '</strong>) near ' . e($where) . ' around ' . e($when) . '. '
                     . 'You were recorded nearby, so we are asking if you can confirm it.</p>'

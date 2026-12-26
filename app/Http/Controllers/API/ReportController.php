@@ -123,7 +123,7 @@ class ReportController extends Controller
                         'required_confirmations' => $needed,
                         'top_five_approved' => $hasTopApproval,
                     ],
-                    'community_ready' => $commuterCount >= $needed && $hasTopApproval,
+                    'community_ready' => $commuterCount >= $needed || $hasTopApproval,
                     'review' => $v ? [
                         'decision' => $v->status,
                         'remarks' => $v->remarks,

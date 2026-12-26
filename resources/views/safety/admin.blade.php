@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Review Reports | SafeRoute')
+@section('title', 'Report Verification | SafeRoute')
 
 @push('styles')
 <style>
@@ -37,7 +37,7 @@
 
 @section('content')
 <div class="rv-wrap">
-    <h1>Review Reports</h1>
+    <h1>Report Verification</h1>
     <p class="sub">Commuter reports stay off the heatmap until you approve them. You can see who filed each one.</p>
 
     <div class="rv-tabs" id="tabs">
@@ -66,6 +66,7 @@
         </table>
     </div>
 </div>
+@include('safety._admin_extra')
 @endsection
 
 @push('scripts')
@@ -125,7 +126,7 @@
                 '<td><span class="rv-badge ' + esc(r.status) + '">' + esc(label(r.status)) + '</span>' +
                     '<small>Commuter confirmations: ' + Number(progress.commuter_confirmations || 0) + '/' + Number(progress.required_confirmations || 2) + '</small>' +
                     '<small>Top-five approval: ' + (progress.top_five_approved ? 'Received' : 'Waiting') + '</small>' + rev + '</td>' +
-                '<td><div class="rv-actions"><input type="text" maxlength="255" placeholder="Note (optional)" data-note="' + r.id + '"><div class="btns">' + approve + reject + '</div></div></td>' +
+                '<td><div class="rv-actions"><input type="text" maxlength="255" placeholder="Note (optional)" data-note="' + r.id + '"><div class="btns">' + approve + reject + (r.status === 'pending' ? '<button type="button" class="bad" data-id="' + r.id + '" data-false="1">Mark false</button>' : '') + '</div></div></td>' +
                 '</tr>';
         }).join('');
     }
@@ -156,6 +157,18 @@
     });
 
     $('rows').addEventListener('click', async (e) => {
+        const f = e.target.closest('button[data-false]');
+        if (f) {
+            if (!confirm('Reject as false and record a strike against this user?')) return;
+            f.disabled = true;
+            const res = await fetch("{{ url('/safety/verification') }}/" + f.dataset.id + '/decide', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': "{{ csrf_token() }}" },
+                body: JSON.stringify({ action: 'false' }),
+            });
+            if (res.ok) location.reload(); else { say('Could not record the strike.', 'err'); f.disabled = false; }
+            return;
+        }
         const b = e.target.closest('button[data-vote]');
         if (!b) return;
         const id = b.dataset.id;
