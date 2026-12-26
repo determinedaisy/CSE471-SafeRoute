@@ -1,3 +1,4 @@
+
 <?php
 
 return [
@@ -26,7 +27,6 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
-        'public_url' => env('PUBLIC_URL'),
     ],
 
     'slack' => [
@@ -35,25 +35,32 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
-        'twilio' => [
+
+    'twilio' => [
         'account_sid' => env('TWILIO_ACCOUNT_SID'),
         'auth_token' => env('TWILIO_AUTH_TOKEN'),
         'verify_service_sid' => env('TWILIO_VERIFY_SERVICE_SID'),
     ],
+
     'firebase' => [
-    'project_id' => env('FIREBASE_PROJECT_ID'),
-    'api_key' => env('VITE_FIREBASE_API_KEY'),
-],
-'google_maps' => [
-    'key' => env('GOOGLE_MAPS_API_KEY'),
-    'browser_key' => env('GOOGLE_MAPS_BROWSER_KEY'),
-],
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'api_key' => env('VITE_FIREBASE_API_KEY'),
+    ],
+
+    'google_maps' => [
+        'key' => env('GOOGLE_MAPS_API_KEY'),
+        'browser_key' => env('GOOGLE_MAPS_BROWSER_KEY'),
+    ],
+
     'telegram' => [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
     ],
-        'sos' => [
+
+    'sos' => [
         'escalation_minutes' => env('SOS_ESCALATION_MINUTES', 2),
+        'public_url' => env('PUBLIC_URL', env('APP_URL')),
     ],
-    
+
 ];
+
