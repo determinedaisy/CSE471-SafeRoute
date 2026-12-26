@@ -12,9 +12,14 @@ use Illuminate\Support\Facades\Route;
 // Browser pages (session login) plus the JSON endpoints those pages call.
 Route::middleware('auth')->prefix('safety')->name('safety.')->group(function () {
     Route::view('/report', 'safety.report')->name('report');
+    Route::get('/verification', [\App\Http\Controllers\Safety\VerificationPageController::class, 'show'])->name('verification');
+    Route::post('/verification/consent', [\App\Http\Controllers\Safety\VerificationPageController::class, 'consent'])->name('verification.consent');
+    Route::post('/verification/{report}/respond', [\App\Http\Controllers\Safety\VerificationPageController::class, 'respond'])->name('verification.respond');
+    Route::post('/verification/{report}/decide', [\App\Http\Controllers\Safety\VerificationPageController::class, 'decide'])->name('verification.decide');
+    Route::post('/verification/users/{user}/lift', [\App\Http\Controllers\Safety\VerificationPageController::class, 'lift'])->name('verification.lift');
     Route::view('/heatmap', 'safety.heatmap')->name('heatmap');
     Route::view('/safer-routes', 'safety.safer-routes')->name('safer-routes');
-    Route::view('/admin/reports', 'safety.admin')->middleware('admin')->name('admin.reports');
+    Route::redirect('/admin/reports', '/safety/verification')->middleware('admin')->name('admin.reports');
 
     Route::prefix('data')->group(function () {
         Route::get('/categories', [ReportController::class, 'categories']);

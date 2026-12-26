@@ -41,7 +41,7 @@ class ReportVerifier
     public function communityChecksComplete(SafetyReport $report): bool
     {
         return $this->confirmedCommuterCount($report) >= (int) config('safety_confirm.confirmations_needed', 2)
-            && $this->hasTopReporterApproval($report);
+            || $this->hasTopReporterApproval($report);
     }
 
     public function respond(User $user, SafetyReport $report, string $decision): array
@@ -98,19 +98,13 @@ class ReportVerifier
             'decision' => 'confirmed',
         ]);
 
-        $this->standing->award($user->id, 'confirmation_given', $report->id);
-
-        $confirmed = $this->confirmedCommuterCount($report);
-        $needed = (int) config('safety_confirm.confirmations_needed', 2);
-
-        if ($confirmed >= $needed) {
-            $this->notifyCurrentTopFive($report);
-
-            $message = 'Two commuter confirmations received. Waiting for a current top-five reporter approval and final admin review.';
-        } else {
-            $remaining = $needed - $confirmed;
-            $message = "Thanks for confirming. {$confirmed}/{$needed} commuter confirmations received; {$remaining} more needed.";
+        if ($isTop) {
+            TopReporterApproval::firstOrCreate(['report_id' => $report->id, 'user_id' => $user->id]);
         }
+
+        $message = $this->communityChecksComplete($report)
+            ? 'Thanks. Community checks are complete; the report is waiting for admin approval.'
+            : 'Thanks for confirming. You will earn points if an admin approves the report.';
 
         return [
             'ok' => true,
@@ -131,12 +125,6 @@ class ReportVerifier
 
         if ($user->role !== 'commuter' || ! $this->standing->isTopReporter($user->id)) {
             return ['ok' => false, 'message' => 'Only a current top-five commuter reporter can approve this stage.'];
-        }
-
-        $needed = (int) config('safety_confirm.confirmations_needed', 2);
-
-        if ($this->confirmedCommuterCount($report) < $needed) {
-            return ['ok' => false, 'message' => "The report needs {$needed} independent commuter confirmations first."];
         }
 
         if ($this->hasTopReporterApproval($report)) {
@@ -185,6 +173,11 @@ class ReportVerifier
     public function celebrate(SafetyReport $report): void
     {
         $this->standing->award($report->user_id, 'report_verified', $report->id);
+
+        // confirmers are paid only once an admin has approved the report
+        foreach (Confirmation::where('report_id', $report->id)->where('decision', 'confirmed')->pluck('user_id') as $id) {
+            $this->standing->award((int) $id, 'confirmation_given', $report->id);
+        }
 
         SafetyNotification::firstOrCreate(
             [
